@@ -8,13 +8,18 @@ Reads the server's index and index.sig and checks the list is signed by KEYFILE'
 (a key file, or a .env with PKG_KEY, as pkg-repo.py takes; or by its PKG_OLD_KEY, while
 keys are being changed, when the new list is signed with both). Downloads every package the
 list names into build/site/ (under the current directory), checking each against the
-list, adds PACKAGE... under packages/, lists and signs them all with pkg-repo.py, and
-uploads with publish.sh, which puts up only what's new and reads it back. So the new list
-names everything the old one did, and nothing is taken off the server.
+list, adds PACKAGE... under packages/, lists and signs them with pkg-repo.py, and uploads
+with publish.sh, which puts up only what's new and reads it back.
 
-A package already on the server is fine if it's the same file, and refused if it isn't: a
-new build needs a new version. If every PACKAGE is up already, nothing is uploaded. With
--n, it stops before uploading and leaves build/site/ to look at.
+A list names only the newest version of each package, so a PACKAGE that's a newer version
+takes the older one's line; the older package stays on the server, unlisted, and nothing
+is taken off it. The new list names every package the old one did, at that version or a
+newer one, and is dated later than the old one, as pkg refuses a list that's older.
+
+A package already listed is fine if it's the same file, and refused if it isn't: a new
+build needs a new version. So is one older than the version listed. If every PACKAGE is
+up already, nothing is uploaded. With -n, it stops before uploading and leaves
+build/site/ to look at.
 """
 import hashlib, importlib.util, os, shutil, subprocess, sys, tarfile, urllib.error, urllib.request
 
@@ -126,6 +131,11 @@ def main():
                     'needs a new version' % (meta['name'], meta['version'], same[0][4]))
             print('%s %s is on the server already' % (meta['name'], meta['version']))
             continue
+        for e in have:
+            if e[0] == meta['name'] and pkg_repo.vercmp(meta['version'], e[1]) < 0 and \
+                    not any(o[0] == e[0] and pkg_repo.vercmp(o[1], e[1]) > 0 for o in have):
+                die('%s %s is older than the %s the server lists' % (meta['name'],
+                                                                     meta['version'], e[1]))
         with open(os.path.join(SITE, path), 'wb') as f:
             f.write(data)
         new.append('%s %s' % (meta['name'], meta['version']))
@@ -133,12 +143,12 @@ def main():
         print('pkg-publish: nothing new')
         return
 
-    subprocess.run([sys.executable, '-I', os.path.join(TOOLS, 'pkg-repo.py'), 'index', SITE,
-                    keyfile], check=True)
-    listed = {(e[0], e[1]) for e in entries(open(os.path.join(SITE, 'index'), 'rb').read())}
-    missing = {(e[0], e[1]) for e in have} - listed
+    pkg_repo.index(SITE, keyfile, after=pkg_repo.list_date(index))
+    listed = {e[0]: e[1] for e in entries(open(os.path.join(SITE, 'index'), 'rb').read())}
+    missing = sorted(' '.join(e[:2]) for e in have if e[0] not in listed
+                     or pkg_repo.vercmp(listed[e[0]], e[1]) < 0)
     if missing:
-        die('the new list leaves out %s' % ', '.join(' '.join(m) for m in sorted(missing)))
+        die('the new list leaves out %s' % ', '.join(missing))
     if dry:
         print('pkg-publish: would add %s; %s is ready, not uploaded (-n)' %
               (', '.join(new), SITE))

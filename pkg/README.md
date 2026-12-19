@@ -49,6 +49,21 @@ and `pkg list` (what's installed), `pkg search WORD`, `pkg info PACKAGE`, `pkg f
 PACKAGE`, `pkg verify` (have installed files changed?) and `pkg owner /PATH` (which package
 installed it). `pkg help` lists them all. Options can go before or after the command.
 
+`install`, `upgrade` and `remove` show what they're about to do and ask before doing it:
+
+    # pkg upgrade
+    upgrade   mksh R59c-2 to R59c-3
+    upgrade   pkg 0.6 to 0.7
+    Go ahead? [y/N]
+
+Only `y` goes ahead. `-y` goes ahead without showing or asking, which a script needs, as
+no answer is a no; `-n` only shows. (From pkg 0.7: older ones don't ask, and have no `-y`.)
+
+A settings file you've changed is kept, if its package says the file is one (a `config`
+line, below). An upgrade leaves yours alone; if the package's has changed as well, the
+new one goes beside yours as `FILE.pkgnew`, and pkg says so, for you to compare the two.
+`pkg remove` leaves a changed one behind too.
+
 `pkg upgrade` upgrades pkg before anything else and has the new pkg do the rest, since a
 new package can need a newer pkg. (That's from pkg 0.4; with an older one, `pkg upgrade
 pkg` first.)
@@ -93,6 +108,7 @@ on the way.
 - **Run scripts** from packages: a package is files, plus the few changes pkg itself
   makes and undoes: adding a shell to `/etc/shells`, and a command to run at boot to
   `/etc/inittab`.
+- **Go ahead unasked**, unless told to with `-y`.
 - **Dependencies**: each package has what it needs.
 
 [docs/decisions.md](docs/decisions.md) says why.
@@ -109,7 +125,9 @@ Lay the files out under a directory as they'll be installed, add a `+PKG` there:
 and run [`tools/pkg-build.py`](../tools/pkg-build.py) `DIR`. A package whose program is a
 login shell says so with a line `shell /usr/local/bin/NAME` (and `format 2`), and pkg adds
 it to `/etc/shells`. One with a command to run at every boot says `boot /usr/local/bin/NAME ARGS` (and
-`format 3`), and pkg adds a line for it to `/etc/inittab`.
+`format 3`), and pkg adds a line for it to `/etc/inittab`. One with a settings file its
+users may change says `config /usr/local/etc/NAME.conf` (and `format 4`, which needs pkg
+0.7), and pkg keeps a changed one through upgrades.
 To run a server of your own, see
 [docs/publishing.md](docs/publishing.md); the formats are in
 [docs/formats.md](docs/formats.md).
@@ -119,8 +137,10 @@ To run a server of your own, see
 - Packages are trusted: one can put files anywhere but pkg's own directory, including
   through a symbolic link it installed. The signature says who made the list; pkg doesn't
   judge what's in a package.
-- The package list doesn't expire, so someone in the middle could keep showing you an old
-  signed list, hiding newer versions.
+- pkg refuses a package list older than the one it has from the same address (from pkg
+  0.7), so someone in the middle can't take you back to an old signed list. They can still
+  keep showing you the one you have, hiding newer versions: a list doesn't expire. If a
+  server really has gone back to an older list, `pkg update --older` takes it.
 - HTTP only.
 
 ## License

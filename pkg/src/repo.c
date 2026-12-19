@@ -153,9 +153,10 @@ trusted(struct source *s, const unsigned char *pk)
 	return 0;
 }
 
-/* 0 if a line of sigs is a good signature of the index by a key trusted for s */
+/* 0 if a line of sigs is a good signature of the index by a key trusted for s, with key
+   that key in hex */
 static int
-checksig(struct source *s, const char *index, size_t len, char *sigs)
+checksig(struct source *s, const char *index, size_t len, char *sigs, char key[65])
 {
 	char *line;
 
@@ -166,16 +167,19 @@ checksig(struct source *s, const char *index, size_t len, char *sigs)
 		if (splittab(line, f, 3) != 3 || strcmp(f[0], "ed25519") ||
 		    unhex(f[1], pk, 32) || unhex(f[2], sig, 64))
 			continue;
-		if (trusted(s, pk) && ed25519_verify(sig, index, len, pk) == 0)
+		if (trusted(s, pk) && ed25519_verify(sig, index, len, pk) == 0) {
+			hex(pk, 32, key);
 			return 0;
+		}
 	}
 	return -1;
 }
 
 /* Parses server s's list (changing it) onto the end of ix; -1 having said why if it's no
-   good. */
+   good. *date, if date isn't NULL, gets when the list was made: its "# date SECONDS"
+   line, a comment to pkg 0.6 and older; 0 if it has none. */
 static int
-parseindex(char *text, struct index *ix, struct server *s)
+parseindex(char *text, struct index *ix, struct server *s, long *date)
 {
 	char *p = text, *line = nextline(&p);
 	int lineno = 1, cap = ix->n;
@@ -188,11 +192,19 @@ parseindex(char *text, struct index *ix, struct server *s)
 		warn("the package list from %s is for a newer pkg; upgrade pkg", s->url);
 		return -1;
 	}
+	if (date)
+		*date = 0;
 	while ((line = nextline(&p))) {
 		struct avail a;
 		char *f[6], *end;
 
 		lineno++;
+		if (date && !*date && !strncmp(line, "# date ", 7)) {
+			long d = strtol(line + 7, &end, 10);
+
+			if (d > 0 && !*end)
+				*date = d;
+		}
 		if (!*line || *line == '#')
 			continue;
 		if (splittab(line, f, 6) != 6 || !validname(f[0]) || !validversion(f[1]) ||
@@ -223,27 +235,55 @@ listpath(const char *name)
 	return xsprintf("%s%s/lists/%s", root, PKGDIR, name);
 }
 
-/* Gets s's package list and saves it in lists/: 0, or -1 having said why */
+/*
+ * Gets s's package list and saves it in lists/: 0, or -1 having said why. was is what pkg
+ * had from s, if anything; now gets the new list's date, and its key if it's signed.
+ *
+ * A list whose signature pkg has checked already isn't checked again, while it comes from
+ * the same address and the key that signed it is still trusted. pkg knows it by its
+ * SHA-256, which the servers file keeps with that key, not by the copy in lists/: a pkg
+ * that stopped between saving a list and saving the servers file leaves the two saying
+ * different things. A list older than the one pkg has from the same address is refused,
+ * unless older says to take it: over plain HTTP anyone on the way can send an old signed
+ * list, to keep new versions from this Mac.
+ */
 static int
-getlist(struct source *s, int *good)
+getlist(struct source *s, struct server *was, int older, struct server *now)
 {
 	struct index ix;
 	struct server sv;
-	char *path, *index, *sigs, *copy = NULL;
-	size_t len = 0;
-	int ret = -1;
+	unsigned char pk[32], d[32];
+	char *path, *index, *sigs = NULL, *copy = NULL, *had, key[65], sum[65];
+	size_t len = 0, hadlen = 0;
+	sha256_ctx sha;
+	int ret = -1, good, same = 0, here = was && !strcmp(was->url, s->url);
 
 	path = xsprintf("%sindex", s->url);
 	index = http_mem(path, &len, INDEXMAX, 0);
 	free(path);
 	if (!index)
 		return -1;
-	path = xsprintf("%sindex.sig", s->url);
-	sigs = http_mem(path, NULL, 65536, 1);
-	free(path);
-	path = NULL;
-	*good = sigs && checksig(s, index, len, sigs) == 0;
-	if (!*good && !s->unsigned_ok) {
+	sha256_init(&sha);
+	sha256_update(&sha, index, len);
+	sha256_final(&sha, d);
+	hex(d, 32, sum);
+	if (here && was->key && was->sum && !strcmp(was->sum, sum) &&
+	    unhex(was->key, pk, 32) == 0 && trusted(s, pk)) {
+		good = 1;
+		memcpy(key, was->key, 65);
+	} else {
+		char *url = xsprintf("%sindex.sig", s->url);
+
+		sigs = http_mem(url, NULL, 65536, 1);
+		free(url);
+		good = sigs && checksig(s, index, len, sigs, key) == 0;
+	}
+	path = listpath(s->name);
+	if (here && (had = readfile(path, &hadlen, INDEXMAX))) {
+		same = hadlen == len && !memcmp(had, index, len);
+		free(had);
+	}
+	if (!good && !s->unsigned_ok) {
 		if (!strcmp(s->name, MAINSERVER))
 			warn("the package list from %s isn't signed by a key pkg trusts.\n"
 				"If you trust that server, add its key to %s (see pkg's README), "
@@ -259,16 +299,25 @@ getlist(struct source *s, int *good)
 	sv.name = s->name;
 	sv.url = s->url;
 	copy = xstrdup(index);
-	if (parseindex(copy, &ix, &sv) < 0)
+	if (parseindex(copy, &ix, &sv, &now->date) < 0)
 		goto out;
 	free(ix.a);
-	path = listpath(s->name);
-	if (writefile(path, index, len) < 0) {
+	if (here && !older && now->date < was->date) {
+		warn("the package list from %s is older than the one pkg has from there: refused, "
+			"as it may be an old list sent to keep new versions from you.\n"
+			"If the server really has gone back to an older list, pkg update --older "
+			"takes it.", s->url);
+		goto out;
+	}
+	if (!same && writefile(path, index, len) < 0) {
 		warn("can't save the package list in %s: %s", path, strerror(errno));
 		goto out;
 	}
-	say("%s: %d package%s at %s%s\n", s->name, ix.n, ix.n == 1 ? "" : "s", s->url,
-		*good ? "" : " (unsigned: not checked)");
+	now->signed_ = good;
+	now->key = good ? xstrdup(key) : NULL;
+	now->sum = good ? xstrdup(sum) : NULL;
+	say("%s: %d package%s at %s%s%s\n", s->name, ix.n, ix.n == 1 ? "" : "s", s->url,
+		good ? "" : " (unsigned: not checked)", same ? " (no change)" : "");
 	ret = 0;
 out:
 	free(index);
@@ -291,9 +340,11 @@ readservers(struct index *ix)
 	p = text;
 	while ((line = nextline(&p))) {
 		struct server *s;
-		char *f[3];
+		char *f[6];
+		int n = splittab(line, f, 6);
 
-		if (splittab(line, f, 3) != 3 || !validname(f[0]) || strncmp(f[1], "http://", 7)) {
+		/* pkg 0.6 and older wrote the first three fields */
+		if ((n != 3 && n != 6) || !validname(f[0]) || strncmp(f[1], "http://", 7)) {
 			warn("%s is damaged: run pkg update", path);
 			ret = -1;
 			break;
@@ -304,6 +355,13 @@ readservers(struct index *ix)
 		s->name = xstrdup(f[0]);
 		s->url = xstrdup(f[1]);
 		s->signed_ = !strcmp(f[2], "signed");
+		if (n == 6) {
+			s->date = strtol(f[3], NULL, 10);
+			if (s->signed_ && strlen(f[4]) == 64 && strlen(f[5]) == 64) {
+				s->key = xstrdup(f[4]);
+				s->sum = xstrdup(f[5]);
+			}
+		}
 	}
 	free(text);
 	free(path);
@@ -318,6 +376,8 @@ freeservers(struct index *ix)
 	for (i = 0; i < ix->ns; i++) {
 		free(ix->s[i].name);
 		free(ix->s[i].url);
+		free(ix->s[i].key);
+		free(ix->s[i].sum);
 		free(ix->s[i].buf);
 	}
 	free(ix->s);
@@ -337,13 +397,25 @@ prune(const char *name, void *arg)
 	return 0;
 }
 
+/* text with a line of the servers file added: text is freed */
+static char *
+serverline(char *text, struct server *s)
+{
+	char *t = xsprintf("%s%s\t%s\t%s\t%ld\t%s\t%s\n", text, s->name, s->url,
+		s->signed_ ? "signed" : "unsigned", s->date, s->key ? s->key : "-",
+		s->sum ? s->sum : "-");
+
+	free(text);
+	return t;
+}
+
 /*
  * Gets every server's list. One that can't be had leaves what pkg had from that server
  * before, so a server being down doesn't take its packages away; one that's no longer in
  * /etc/pkg.conf is dropped.
  */
 int
-update(const char *server, int allow_unsigned)
+update(const char *server, int allow_unsigned, int allow_older)
 {
 	struct conf c;
 	struct index old, now;
@@ -370,26 +442,24 @@ update(const char *server, int allow_unsigned)
 	mkdirs(dir, 0755, NULL, NULL);
 	for (i = 0; i < c.n; i++) {
 		struct source *s = &c.s[i];
-		struct server *was;
-		char *t = NULL;
-		int good;
+		struct server *was, now;
 
 		if (!*s->url)
 			continue;
-		if (getlist(s, &good) == 0)
-			t = xsprintf("%s%s\t%s\t%s\n", text, s->name, s->url,
-				good ? "signed" : "unsigned");
-		else {
+		was = findserver(&old, s->name);
+		memset(&now, 0, sizeof(now));
+		now.name = s->name;
+		now.url = s->url;
+		if (getlist(s, was, allow_older, &now) == 0) {
+			text = serverline(text, &now);
+			free(now.key);
+			free(now.sum);
+		} else {
 			ret = -1;
-			if ((was = findserver(&old, s->name))) {
-				t = xsprintf("%s%s\t%s\t%s\n", text, was->name, was->url,
-					was->signed_ ? "signed" : "unsigned");
+			if (was) {
+				text = serverline(text, was);
 				warn("kept the package list pkg had from %s", s->name);
 			}
-		}
-		if (t) {
-			free(text);
-			text = t;
 		}
 	}
 	path = rootpath(PKGDIR "/servers");
@@ -429,7 +499,7 @@ loadindex(struct index *ix)
 			warn("the package list from %s is missing: run pkg update", s->name);
 			return -1;
 		}
-		if (parseindex(s->buf, ix, s) < 0)
+		if (parseindex(s->buf, ix, s, NULL) < 0)
 			return -1;
 	}
 	return 0;

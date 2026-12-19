@@ -8,7 +8,7 @@ has() { grep "$1" "$2" >/dev/null; check $? "$3"; }
 hasnt() { if grep "$1" "$2" >/dev/null; then check 1 "$3"; else check 0 "$3"; fi; }
 out=/tmp/netsetup.out
 
-pkg install $B/netsetup-*.pkg > $out 2>&1; check $? "pkg install"
+pkg install -y $B/netsetup-*.pkg > $out 2>&1; check $? "pkg install"
 has 'Added /usr/local/bin/netsetup boot to /etc/inittab' $out "  says it added the boot line"
 has '^pk00:2:wait:/usr/local/bin/netsetup boot </dev/syscon' /etc/inittab \
 	"  the boot line is in /etc/inittab"
@@ -59,7 +59,7 @@ has '(down)' $out "  it's down"
 /etc/ifconfig lo0 up
 
 pkg verify netsetup > $out 2>&1; check $? "pkg verify"
-pkg remove netsetup > $out 2>&1; check $? "pkg remove"
+pkg remove -y netsetup > $out 2>&1; check $? "pkg remove"
 has 'Took /usr/local/bin/netsetup boot out of /etc/inittab' $out "  takes the boot line out"
 hasnt netsetup /etc/inittab "  it's gone from /etc/inittab"
 if ls $B/netsetup $B/dhcpc /mac/lib/cmdo/n/netsetup >/dev/null 2>&1; then false; fi

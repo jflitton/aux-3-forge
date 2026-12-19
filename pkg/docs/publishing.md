@@ -35,9 +35,13 @@ its users add the new key to its repo line beside the old.
 ## Each time you publish
 
 1. Build each package into the server's directory: `tools/pkg-build.py SRC site/packages`.
-   Keep every package already published there too: the list names all of them.
+   Keep the newest version of every package already published there too: a package that
+   isn't there leaves the list.
 2. List and sign them: `tools/pkg-repo.py index site KEYFILE`. This writes
-   `site/index` and `site/index.sig`, listing every `*.pkg` under `site`.
+   `site/index` and `site/index.sig`, listing the newest version of each `*.pkg` under
+   `site` and dated now. pkg refuses a list dated earlier than the one it has, so each
+   list must be dated later than the last (`-d SECONDS` sets the date, if this machine's
+   clock can't be trusted to).
 3. Upload the packages first, then `index` and `index.sig`, so the list never names a
    package that isn't there yet.
 
@@ -53,8 +57,11 @@ http://SERVER/test/`.
 Once a server in S3 is up, `tools/pkg-publish.py KEYFILE s3://BUCKET http://SERVER/
 PACKAGE...` does all three: it downloads every package the server's list names into
 `build/site/`, checking the list's signature and each package against it, adds
-`PACKAGE...` under `packages/`, signs the new list and runs `publish.sh`. With `-n` it
-stops before uploading. pkg's `make release` and the ports publish with it.
+`PACKAGE...` under `packages/`, signs the new list, dated later than the old one, and
+runs `publish.sh`. A new version takes its package's line in the list; the older package
+stays on the server, unlisted, so a pkg that read the old list can still fetch it. It
+refuses a package older than the one listed. With `-n` it stops before uploading. pkg's
+`make release` and the ports publish with it.
 
 ## What a server needs
 

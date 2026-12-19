@@ -5,8 +5,8 @@
 #include "sys.h"
 #include "sha.h"
 
-#define PKG_VERSION	"0.6"
-#define FORMAT		3	/* of packages and records this pkg reads */
+#define PKG_VERSION	"0.7"
+#define FORMAT		4	/* of packages and records this pkg reads */
 #define INDEX_FORMAT	1	/* of package lists */
 
 /* under root */
@@ -50,6 +50,7 @@ struct meta {
 	char *extra;	/* the other "key value" lines, as they were */
 };
 int parsemeta(char *text, struct meta *m, const char **err);
+int metahas(struct meta *m, const char *key, const char *path);	/* a "key /path" line */
 void freemeta(struct meta *m);
 
 /* What a package installed (docs/formats.md, "On the Mac") */
@@ -90,6 +91,10 @@ int package_meta(const char *file, struct meta *m);
 struct server {
 	char *name, *url;	/* url ends in / */
 	int signed_;
+	long date;		/* when its list was made; 0 if the list doesn't say */
+	char *key, *sum;	/* the key that signed its list, and the SHA-256 of the list
+				   it signed, in hex; NULL if the list isn't signed, or
+				   pkg 0.6 or older checked it */
 	char *buf;		/* its list, which its packages' strings point into */
 };
 struct avail {
@@ -105,7 +110,7 @@ struct index {
 	struct avail *a;	/* every server's packages, server by server */
 	int n;
 };
-int update(const char *server, int allow_unsigned);
+int update(const char *server, int allow_unsigned, int allow_older);
 int loadindex(struct index *ix);
 struct server *findserver(struct index *ix, const char *name);
 /* The highest version of name on s, or if s is NULL, on the first server that has it */

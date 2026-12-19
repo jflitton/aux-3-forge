@@ -22,6 +22,9 @@ metaline(struct meta *m, char *line, const char **err)
 	} else if (!strcmp(line, "shell") && (*v != '/' || validpath(v + 1))) {
 		*err = "a shell line isn't a path from /";
 		return -1;
+	} else if (!strcmp(line, "config") && (*v != '/' || validpath(v + 1))) {
+		*err = "a config line isn't a path from /";
+		return -1;
 	} else if (!strcmp(line, "boot") && !validboot(v)) {
 		*err = "a boot line isn't a command from / (letters, digits, spaces and / . _ , = + -)";
 		return -1;
@@ -79,6 +82,22 @@ parsemeta(char *text, struct meta *m, const char **err)
 		return -1;
 	}
 	return checkmeta(m, err);
+}
+
+/* Whether m has a line "key /path": path is from /, without the / */
+int
+metahas(struct meta *m, const char *key, const char *path)
+{
+	const char *s = m->extra, *e;
+	size_t k = strlen(key), n = strlen(path);
+
+	while (s && (e = strchr(s, '\n'))) {
+		if (!strncmp(s, key, k) && s[k] == ' ' && s[k + 1] == '/' &&
+		    (size_t)(e - s) == k + 2 + n && !strncmp(s + k + 2, path, n))
+			return 1;
+		s = e + 1;
+	}
+	return 0;
 }
 
 void

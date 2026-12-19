@@ -8,9 +8,9 @@ The server answers under a few prefixes, to test the ways a server or network ca
 behave: /plain/ (as it is), /chunked/ (chunked replies), /redirect/ (a 302 to /plain/),
 /https/ (a redirect to HTTPS), /tampered/ (index changed after signing), /unsigned/ (no
 index.sig), /damaged/ (packages changed after indexing). /second/ is another server, with
-its own key.
+its own key. REQUESTS has the path of every request since it was last emptied.
 """
-import gzip, http.server, io, os, re, shutil, subprocess, sys, tarfile, tempfile
+import gzip, hashlib, http.server, io, os, re, shutil, subprocess, sys, tarfile, tempfile
 import threading
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -23,7 +23,11 @@ REPO2 = os.path.join(WORK, 'repo2')
 KEY = os.path.join(WORK, 'key')
 KEY2 = os.path.join(WORK, 'key2')
 CONF = os.path.join(ROOT, 'etc', 'pkg.conf')
+REQUESTS = []
 passed = failed = 0
+
+sys.path.insert(0, TOOLS)
+import ed25519  # noqa: E402
 
 
 def check(ok, what, detail=''):
@@ -37,10 +41,16 @@ def check(ok, what, detail=''):
                                                   .splitlines())))
 
 
-def pkg(*args, root=True, cwd=None, split=False):
-    """pkg's exit status and output; split gives stdout and stderr apart"""
-    p = subprocess.run([PKG] + (['-r', ROOT] if root else []) + list(args), cwd=cwd,
-                       capture_output=True, text=True)
+def pkg(*args, root=True, cwd=None, split=False, answer=None):
+    """pkg's exit status and output; split gives stdout and stderr apart. install,
+    upgrade and remove get -y, unless answer is what's typed at their question (None for
+    nothing to read) or the test gives -y or -n itself."""
+    args = list(args)
+    asks = any(a in ('install', 'upgrade', 'remove') for a in args)
+    if asks and answer is None and '-n' not in args and '-y' not in args:
+        args = ['-y'] + args
+    p = subprocess.run([PKG] + (['-r', ROOT] if root else []) + args, cwd=cwd,
+                       capture_output=True, text=True, input=answer or '')
     return (p.returncode, p.stdout, p.stderr) if split else (p.returncode,
                                                              p.stdout + p.stderr)
 
@@ -92,8 +102,25 @@ def raw_package(path, members):
         f.write(gzip.compress(buf.getvalue()))
 
 
-def index(repo=REPO, key=KEY):
-    tool(os.path.join(TOOLS, 'pkg-repo.py'), 'index', repo, key)
+date = 1764900000       # each list's date: one later than the last, unless told
+
+
+def index(repo=REPO, key=KEY, when=None):
+    global date
+    date += 1
+    tool(os.path.join(TOOLS, 'pkg-repo.py'), 'index', '-d', str(when or date), repo, key)
+
+
+def undated(repo=REPO, key=KEY):
+    """repo's list as the tools made it before pkg 0.7: without its date, signed again"""
+    text = open(os.path.join(repo, 'index'), 'rb').read()
+    text = b''.join(l for l in text.splitlines(True) if not l.startswith(b'# date '))
+    seed = bytes.fromhex(open(key).read().strip()[len('ed25519-secret '):])
+    with open(os.path.join(repo, 'index'), 'wb') as f:
+        f.write(text)
+    with open(os.path.join(repo, 'index.sig'), 'w') as f:
+        f.write('ed25519\t%s\t%s\n' % (ed25519.public_key(seed).hex(),
+                                       ed25519.sign(seed, text).hex()))
 
 
 def conf(*lines):
@@ -124,6 +151,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     def do_GET(self):
+        REQUESTS.append(self.path)
         m = re.match(r'/(\w+)/(.*)$', self.path)
         if not m:
             return self.send(404)
@@ -183,7 +211,7 @@ def main():
     raw_package(os.path.join(bad, 'nopkg.pkg'), [('usr/x', b'x')])
     raw_package(os.path.join(bad, 'dotdot.pkg'), [('+PKG', meta), ('../etc/x', b'x')])
     raw_package(os.path.join(bad, 'future.pkg'), [('+PKG', meta.replace(b'format 1',
-                                                                            b'format 4'))])
+                                                                            b'format 5'))])
     meta2 = meta.replace(b'format 1', b'format 2')
     raw_package(os.path.join(bad, 'noshell.pkg'), [('+PKG', meta2 + b'shell /usr/x\n'),
                                                    ('usr/y', b'1')])
@@ -743,6 +771,273 @@ def main():
     check(code == 0 and out == 'Upgraded pkg from 1.1 to 1.2\n'
           'Upgraded hello from 3.0 to 3.1\n', '...even when it is named last', out)
     pkg('remove', 'pkg', 'hello')
+
+
+    # the question before install, upgrade and remove
+    lock = os.path.join(ROOT, 'usr/local/lib/pkg/lock')
+    code, out = pkg('install', 'hello', answer='n\n')
+    check(code == 1 and out == 'install   hello 3.1\nGo ahead? [y/N] Nothing done.\n' and
+          not os.path.exists(hello), 'install shows what it will do and asks; n does nothing',
+          out)
+    code, out = pkg('install', 'hello', answer='')
+    check(code == 1 and 'no answer, so nothing was done: -y goes ahead' in out and
+          not os.path.exists(hello), 'no answer does nothing, and says about -y', out)
+    os.chmod(os.path.join(ROOT, 'usr/local/lib/pkg'), 0o555)
+    code, out = pkg('install', '-n', 'hello')
+    os.chmod(os.path.join(ROOT, 'usr/local/lib/pkg'), 0o755)
+    check(code == 0 and out == 'install   hello 3.1\n' and not os.path.exists(hello),
+          "-n only shows, and doesn't need to write anything", out)
+    code, out = pkg('install', 'hello', answer='y\n')
+    check(code == 0 and out == 'install   hello 3.1\nGo ahead? [y/N] Installed hello 3.1\n',
+          'y goes ahead', out)
+    code, out = pkg('install', 'hello', answer='')
+    check(code == 0 and out == 'hello 3.1 is already installed\n',
+          'nothing to do, so nothing to ask', out)
+    code, out = pkg('install', '-n', hello10)
+    check(code == 0 and out == 'downgrade hello 3.1 to 1.0 from %s\n' % hello10,
+          'a package file is shown by its name and version', out)
+    pkg('install', hello10)
+    code, out = pkg('upgrade', '-n')
+    check(code == 0 and out == 'upgrade   hello 1.0 to 3.1\n', 'upgrade -n', out)
+    code, out = pkg('upgrade', answer='maybe\n')
+    check(code == 1 and 'Nothing done.' in out and 'hello' in open(hello).read() and
+          '3' not in open(hello).read(), 'only y is yes', out)
+    code, out = pkg('upgrade', answer=' Yes\n')
+    check(code == 0 and 'Upgraded hello from 1.0 to 3.1' in out, 'upgrade asks', out)
+    code, out = pkg('remove', 'hello', 'hello', answer='n\n')
+    check(code == 1 and out == 'remove    hello 3.1\nGo ahead? [y/N] Nothing done.\n' and
+          os.path.exists(hello), 'remove asks, once for a package named twice', out)
+    conf('key %s' % pub, 'repo extra %s %s' % (second, pub2))
+    pkg('-s', url, 'update')
+    code, out = pkg('install', '-n', 'extra/hello', 'nosuch', 'extra/only')
+    check(code == 1 and out == 'downgrade hello 3.1 to 2.0 from extra\n'
+          'install   only 1.0 from extra\n'
+          "pkg: there's no package called nosuch (try pkg search)\n",
+          "another server's packages say so, and one that isn't there is still a failure",
+          out)
+    for args, expect in ((['-y', 'list'], '-y goes with install, upgrade and remove'),
+                         (['-n', 'update'], '-n goes with install, upgrade and remove'),
+                         (['-y', '-n', 'remove', 'hello'], 'give one of them'),
+                         (['--older', 'install', 'hello'], '--older goes with update')):
+        code, out = pkg(*args)
+        check(code == 2 and expect in out and len(out.splitlines()) == 1 and
+              os.path.exists(hello), 'mistake: pkg %s' % ' '.join(args), out)
+    pkg('remove', 'hello')
+    conf('key %s' % pub)
+    pkg('-s', url, 'update')
+
+    # package lists: the newest versions only, dated, and checked once
+    servers = os.path.join(ROOT, 'usr/local/lib/pkg/servers')
+
+    def kept(when, key=pub):
+        """main's line in servers, for the list REPO has now"""
+        return 'main\t%s\tsigned\t%d\t%s\t%s\n' % (url, when, key, hashlib.sha256(
+            open(os.path.join(REPO, 'index'), 'rb').read()).hexdigest())
+
+    for v in ('1.9', '1.10~rc1', '1.10', '1.10~rc2'):
+        build('order', v, {'usr/local/bin/order': b'x'})
+    index()
+    text = open(os.path.join(REPO, 'index')).read()
+    listed = [l.split('\t')[:2] for l in text.splitlines()[2:]]
+    check(text.startswith('aux-pkg-index 1\n# date %d\n' % date) and
+          ['hello', '3.1'] in listed and ['order', '1.10'] in listed and
+          ['pkg', '1.2'] in listed and len(listed) == len({n for n, v in listed}) and
+          os.path.exists(hello10), "a list names each package's newest version, and is dated",
+          text)
+    code, out = pkg('-s', url, 'update')
+    check(code == 0 and '(no change)' not in out and open(servers).read() == kept(date),
+          "update records the list's date, the key that signed it and its checksum",
+          out + open(servers).read())
+    del REQUESTS[:]
+    code, out = pkg('-s', url, 'update')
+    check(code == 0 and re.search(r'^main: \d+ packages at \S+ \(no change\)$', out, re.M) and
+          REQUESTS == ['/plain/index'] and open(servers).read() == kept(date),
+          "a list that hasn't changed isn't checked again: its signature isn't fetched",
+          out + str(REQUESTS))
+    conf('# no key for main now')
+    del REQUESTS[:]
+    code, out = pkg('-s', url, 'update')
+    check(code == 1 and "isn't signed by a key pkg trusts" in out and
+          '/plain/index.sig' in REQUESTS, '...unless its key is no longer trusted', out)
+    conf('key %s' % pub)
+    del REQUESTS[:]
+    code, out = pkg('-s', base + '/chunked/', 'update')
+    check(code == 0 and '(no change)' not in out and '/chunked/index.sig' in REQUESTS,
+          '...or it comes from another address', out)
+    pkg('-s', url, 'update')
+    # A pkg that stopped after saving a list and before saving servers leaves a list
+    # that servers doesn't describe: here one nobody signed, which servers calls signed.
+    good_list = open(os.path.join(REPO, 'index'), 'rb').read()
+    forged = good_list.replace(b'A test package', b'A forged package')
+    assert forged != good_list
+    for path in (os.path.join(REPO, 'index'), os.path.join(ROOT, 'usr/local/lib/pkg/lists/main')):
+        with open(path, 'wb') as f:
+            f.write(forged)
+    code, out = pkg('-s', url, 'update')
+    check(code == 1 and "isn't signed by a key pkg trusts" in out,
+          "...and it's the list that was checked, not just the one in lists/", out)
+    with open(os.path.join(REPO, 'index'), 'wb') as f:
+        f.write(good_list)
+    code, out = pkg('-s', url, 'update')
+    check(code == 0 and open(os.path.join(ROOT, 'usr/local/lib/pkg/lists/main'), 'rb').read()
+          == good_list, '...which the next update puts right', out)
+    newest = date
+    build('late', '1.0', {'usr/local/bin/late': b'x'})
+    index(when=newest - 5)
+    code, out = pkg('-s', url, 'update')
+    check(code == 1 and 'is older than the one pkg has from there: refused' in out and
+          'kept the package list pkg had from main' in out, 'an older list is refused', out)
+    code, out = pkg('list', '-a')
+    check('late' not in out and ('\t%d\t' % newest) in open(servers).read(),
+          '...leaving the list pkg had', out + open(servers).read())
+    code, out = pkg('-s', base + '/chunked/', 'update')
+    check(code == 0, "...but only from the same address: another server's list is its own",
+          out)
+    pkg('-s', url, 'update', '--older')
+    index(when=newest)
+    pkg('-s', url, 'update')
+    undated()
+    code, out = pkg('-s', url, 'update')
+    check(code == 1 and 'is older than the one pkg has' in out,
+          'a list without a date is older than any with one', out)
+    code, out = pkg('-s', url, 'update', '--older')
+    check(code == 0 and open(servers).read() == kept(0),
+          'update --older takes an older list', out + open(servers).read())
+    with open(servers, 'w') as f:       # as pkg 0.6 wrote it
+        f.write('main\t%s\tsigned\n' % url)
+    code, out = pkg('list', '-a')
+    check(code == 0 and re.search(r'^late\s+1\.0\s', out, re.M) and 'signed' not in out,
+          "pkg reads what pkg 0.6 kept of its servers", out)
+    del REQUESTS[:]
+    code, out = pkg('-s', url, 'update')
+    check(code == 0 and '/plain/index.sig' in REQUESTS and open(servers).read() == kept(0),
+          "...and checks that list itself once, as it has no key for it", out)
+    index()
+    code, out = pkg('-s', url, 'update')
+    check(code == 0 and ('\t%d\t' % date) in open(servers).read(),
+          'a dated list follows one without a date', out)
+
+    # config files: the ones that are the Mac's owner's to change
+    for what, fmt, files, cfg, expect in (
+            ('format 3', 3, {'usr/local/etc/cfg.conf': b'x'}, '/usr/local/etc/cfg.conf',
+             'need format 4'),
+            ('not in the package', 4, {'usr/local/bin/cfg': b'x'}, '/usr/local/etc/cfg.conf',
+             'of a file in the package'),
+            ('a link', 4, {'usr/local/bin/cfg': b'x', 'usr/local/etc/cfg.conf':
+                           ('link', '../bin/cfg')}, '/usr/local/etc/cfg.conf',
+             'of a file in the package')):
+        try:
+            build('cfg', '0', files, repo=local, format=fmt, extra=[('config', cfg)])
+            out = 'built'
+        except subprocess.CalledProcessError as e:
+            out = e.stderr
+        check(expect in out, 'pkg-build refuses a config line: %s' % what, out)
+        shutil.rmtree(os.path.join(WORK, 'src', 'local', 'cfg-0'))
+    meta4 = meta.replace(b'format 1', b'format 4')
+    raw_package(os.path.join(bad, 'noconfig.pkg'), [('+PKG', meta4 + b'config /usr/x\n'),
+                                                    ('usr/y', b'1')])
+    raw_package(os.path.join(bad, 'relconfig.pkg'), [('+PKG', meta4 + b'config usr/y\n'),
+                                                     ('usr/y', b'1')])
+    for name, expect in (('noconfig', "config file /usr/x isn't a file in it"),
+                         ('relconfig', "a config line isn't a path from /")):
+        before = files_under(ROOT)
+        code, out = pkg('install', os.path.join(bad, name + '.pkg'))
+        check(code == 1 and expect in out and files_under(ROOT) == before,
+              'bad package refused: %s' % name, out)
+
+    cfgpath = os.path.join(ROOT, 'usr/local/etc/cfg.conf')
+    other = os.path.join(ROOT, 'usr/local/etc/cfg.other')
+
+    def cfg(version, conf_text, other_text=b'other 1\n'):
+        return build('cfg', version, {'usr/local/bin/cfg': (b'#!/bin/sh\n', 0o755),
+                                      'usr/local/etc/cfg.conf': conf_text,
+                                      'usr/local/etc/cfg.other': other_text},
+                     repo=local, format=4, extra=[('config', '/usr/local/etc/cfg.conf')])
+
+    def put(path, text):
+        with open(path, 'w') as f:
+            f.write(text)
+
+    code, out = pkg('install', cfg('1', b'color blue\n'))
+    check(code == 0 and open(cfgpath).read() == 'color blue\n' and
+          open(os.path.join(ROOT, 'usr/local/lib/pkg/installed/cfg')).read().startswith(
+              'format 4\n'), 'a package with a config file', out)
+    put(cfgpath, 'color red\n')
+    put(other, 'mine\n')
+    code, out = pkg('verify', 'cfg')
+    check(code == 1 and out == 'cfg: /usr/local/etc/cfg.other: changed\n',
+          "verify passes over a config file that was changed, but not another file", out)
+    code, out = pkg('install', cfg('2', b'color blue\n', b'other 2\n'))
+    check(code == 0 and out == 'Upgraded cfg from 1 to 2\n' and
+          open(cfgpath).read() == 'color red\n' and open(other).read() == 'other 2\n' and
+          not os.path.exists(cfgpath + '.pkgnew'),
+          "an upgrade keeps a changed config file, and says nothing if the package's "
+          "hasn't changed", out)
+    code, out = pkg('install', cfg('3', b'color green\n'))
+    check(code == 0 and out == 'Upgraded cfg from 2 to 3\n/usr/local/etc/cfg.conf was changed '
+          "here, so it's kept: the package's is /usr/local/etc/cfg.conf.pkgnew\n" and
+          open(cfgpath).read() == 'color red\n' and
+          open(cfgpath + '.pkgnew').read() == 'color green\n',
+          "...and puts the package's beside it as FILE.pkgnew if that has changed too", out)
+    code, out = pkg('verify', 'cfg')
+    check(code == 0, '...which verify passes', out)
+    code, out = pkg('owner', '/usr/local/etc/cfg.conf')
+    check(code == 0 and out == 'cfg\n', "...and the kept file is still the package's", out)
+    code, out = pkg('install', cfg('4', b'color green\n'))
+    check(code == 0 and open(cfgpath).read() == 'color red\n' and
+          open(cfgpath + '.pkgnew').read() == 'color green\n' and 'kept' not in out,
+          'FILE.pkgnew stays while the file is still not the package\'s', out)
+    put(cfgpath, 'color green\n')
+    code, out = pkg('install', cfg('5', b'color green\n'))
+    check(code == 0 and open(cfgpath).read() == 'color green\n' and
+          not os.path.exists(cfgpath + '.pkgnew'),
+          "...and goes once the file is the package's", out)
+    code, out = pkg('install', cfg('6', b'color teal\n'))
+    check(code == 0 and out == 'Upgraded cfg from 5 to 6\n' and
+          open(cfgpath).read() == 'color teal\n' and not os.path.exists(cfgpath + '.pkgnew'),
+          'a config file as the package installed it is replaced', out)
+    put(cfgpath, 'color pink\n')
+    code, out = pkg('install', cfg('7', b'color pink\n'))
+    check(code == 0 and out == 'Upgraded cfg from 6 to 7\n' and
+          open(cfgpath).read() == 'color pink\n' and not os.path.exists(cfgpath + '.pkgnew'),
+          "one changed to what the package's now is needs nothing", out)
+    os.remove(cfgpath)
+    code, out = pkg('verify', 'cfg')
+    check(code == 1 and 'cfg.conf: missing' in out, 'verify finds a config file missing', out)
+    code, out = pkg('install', cfg('8', b'color gold\n'))
+    check(code == 0 and open(cfgpath).read() == 'color gold\n', '...and an upgrade puts it back',
+          out)
+    put(cfgpath, 'color red\n')
+    cfg9 = cfg('9', b'color grey\n')
+    pkg('install', cfg9)
+    code, out = pkg('remove', 'cfg')
+    check(code == 0 and out == "/usr/local/etc/cfg.conf was changed here, so it's kept\n"
+          'Removed cfg 9\n' and open(cfgpath).read() == 'color red\n' and
+          not os.path.exists(cfgpath + '.pkgnew') and not os.path.exists(other),
+          'remove keeps a changed config file, and takes its FILE.pkgnew', out)
+    code, out = pkg('install', cfg9)
+    check(code == 0 and out == 'Installed cfg 9\n/usr/local/etc/cfg.conf was here already, so '
+          "it's kept: the package's is /usr/local/etc/cfg.conf.pkgnew\n" and
+          open(cfgpath).read() == 'color red\n',
+          "installing again finds it, and keeps it: it isn't in the way", out)
+    put(cfgpath, 'color grey\n')
+    code, out = pkg('remove', 'cfg')
+    check(code == 0 and out == 'Removed cfg 9\n' and not os.path.exists(cfgpath) and
+          not os.path.exists(cfgpath + '.pkgnew') and
+          os.listdir(os.path.join(ROOT, 'usr/local/etc')) == [],
+          "remove takes a config file that's as the package installed it, and leaves the "
+          "directory, which was there before it", out)
+    os.rmdir(os.path.join(ROOT, 'usr/local/etc'))
+    pkg('install', cfg9)
+    grab = build('grab', '1', {'usr/local/etc/cfg.conf': b'grab\n'}, repo=local, format=4,
+                 extra=[('config', '/usr/local/etc/cfg.conf')])
+    before = files_under(ROOT)
+    code, out = pkg('install', grab)
+    check(code == 1 and 'already there, from package cfg' in out and
+          files_under(ROOT) == before, "another package's config file is in the way", out)
+    pkg('remove', 'cfg')
+    conf('key %s' % pub)
+    pkg('-s', url, 'update')
 
     check(not temporaries(), 'no temporaries left', temporaries())
     code, out = pkg('version')

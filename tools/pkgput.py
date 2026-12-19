@@ -17,7 +17,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ufs import UFS
 from ufsput import Writer
 
-FORMAT = 3                    # the newest package format pkg (0.5) installs
+FORMAT = 3                    # the newest package format pkgput installs: 4's config
+                              # files aren't handled here, as nothing bundled has one
 PKGDIR = '/usr/local/lib/pkg'
 
 

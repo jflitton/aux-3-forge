@@ -25,8 +25,9 @@ def die(msg):
 
 
 def read_meta(path):
-    """+PKG's keys and values; shell and boot, which can be given more than once, as lists"""
-    meta = {'shell': [], 'boot': []}
+    """+PKG's keys and values; shell, boot and config, which can be given more than once,
+    as lists"""
+    meta = {'shell': [], 'boot': [], 'config': []}
     with open(path, encoding='ascii') as f:
         for n, line in enumerate(f, 1):
             line = line.rstrip('\n')
@@ -35,7 +36,7 @@ def read_meta(path):
             key, sep, value = line.partition(' ')
             if not sep:
                 die('%s line %d has no value' % (path, n))
-            if key in ('shell', 'boot'):
+            if key in ('shell', 'boot', 'config'):
                 meta[key].append(value)
             else:
                 meta[key] = value
@@ -45,12 +46,14 @@ def read_meta(path):
     for key in ('installed', 'from', 'server'):
         if key in meta:
             die('%s: %s is pkg\'s own key, for its records' % (path, key))
-    if meta['format'] not in ('1', '2', '3'):
-        die('%s: this pkg-build makes formats 1 to 3' % path)
+    if meta['format'] not in ('1', '2', '3', '4'):
+        die('%s: this pkg-build makes formats 1 to 4' % path)
     if meta['shell'] and meta['format'] == '1':
         die('%s: shell lines need format 2 (pkg 0.3 or later)' % path)
-    if meta['boot'] and meta['format'] != '3':
+    if meta['boot'] and meta['format'] in ('1', '2'):
         die('%s: boot lines need format 3 (pkg 0.5 or later)' % path)
+    if meta['config'] and meta['format'] != '4':
+        die('%s: config lines need format 4 (pkg 0.7 or later)' % path)
     if not NAME.match(meta['name']) or meta['name'].endswith('.pkg'):
         die('%s: name %r isn\'t allowed (docs/formats.md)' % (path, meta['name']))
     if not VERSION.match(meta['version']):
@@ -104,6 +107,12 @@ def build(top, outdir):
                 not (os.path.islink(full) or os.path.isfile(full)):
             die('boot %s: should be a program in the package, as a path from /, then any '
                 'arguments: letters, digits, single spaces and / . _ , = + -' % boot)
+    for config in meta['config']:
+        full = os.path.join(top, config[1:])
+        if not config.startswith('/') or set(config[1:].split('/')) & {'', '.', '..'} or \
+                os.path.islink(full) or not os.path.isfile(full):
+            die('config %s: should be a path from /, of a file in the package (not a link)'
+                % config)
     raw = io.BytesIO()
     with tarfile.open(fileobj=raw, mode='w', format=tarfile.USTAR_FORMAT,
                       encoding='mac_roman') as tar:

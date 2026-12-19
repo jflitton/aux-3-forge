@@ -6,7 +6,7 @@ fail=0
 check() { if [ "$1" = 0 ]; then echo "ok   $2"; else echo "FAIL $2"; fail=1; fi; }
 same() { if [ "$1" = "$2" ]; then check 0 "$3"; else check 1 "$3: got '$1'"; fi; }
 
-pkg install $B/mksh-*.pkg; check $? "pkg install"
+pkg install -y $B/mksh-*.pkg; check $? "pkg install"
 pkg files mksh
 grep '^/usr/local/bin/mksh$' /etc/shells >/dev/null; check $? "  added to /etc/shells"
 M=$B/mksh
@@ -53,7 +53,7 @@ if [ $fail != 0 ]; then
 fi
 rm -rf $HOME
 
-pkg remove mksh; check $? "pkg remove"
+pkg remove -y mksh; check $? "pkg remove"
 if ls $M >/dev/null 2>&1; then false; fi; check $? "  removed its files"
 if grep mksh /etc/shells >/dev/null; then false; fi; check $? "  and its /etc/shells line"
 

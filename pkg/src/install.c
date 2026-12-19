@@ -7,6 +7,10 @@
  * then nothing visible changes, and on any failure the temporaries, and directories made
  * for them, are removed again. A file in the way is one that exists and doesn't belong to
  * an older version of the same package: docs/decisions.md says why there's no --force.
+ *
+ * A config file (a "config /path" line in +PKG) is the Mac's owner's to change. One that
+ * has been changed is kept: an upgrade puts the package's new one beside it as
+ * FILE.pkgnew if the package changed it too, and removing the package leaves it.
  */
 #include "pkg.h"
 #include "gunzip.h"
@@ -14,8 +18,16 @@
 
 #define METAMAX	65536
 
+/* how a pending file goes into place */
+#define PUT	0
+#define KEEP	1	/* not put: the config file there was changed, and the package's wasn't */
+#define SAME	2	/* not put: the config file there is the package's already */
+#define PKGNEW	3	/* put beside the config file there, as FILE.pkgnew */
+
 struct pending {
 	char *tmp, *target;
+	int cfg, how;		/* a config file; PUT... */
+	int fresh;		/* for PKGNEW: no version before this one had it */
 };
 
 struct inst {
@@ -28,6 +40,9 @@ struct inst {
 	long mtime;
 	char *tmp, *target;
 	int fd;
+	int cfg, cfgdisk;	/* the file being read is a config file; there's one on the disk */
+	long cfgsize;		/* ...of this size and checksum: -1 if it can't be read */
+	char cfgsum[65];
 	sha256_ctx sha;
 	struct pending *pend;
 	int npend, cappend;
@@ -109,6 +124,45 @@ in_the_way(struct inst *s, const char *path, const char *target)
 	return -1;
 }
 
+/* Whether path, which is on the disk, is another package's */
+static int
+theirs(struct inst *s, const char *path)
+{
+	char *who;
+
+	if (s->have_old && findentry(&s->old, path))
+		return 0;
+	if (!(who = owner(path, 0)))
+		return 0;
+	free(who);
+	return 1;
+}
+
+/*
+ * What becomes of the config file that's on the disk where the one just read goes. It's
+ * replaced if it's as the version before this one installed it. Otherwise it's kept: if
+ * it's the same as the package's, or the package's hasn't changed since that version,
+ * there's nothing more to do; if not, the package's goes beside it as FILE.pkgnew.
+ */
+static void
+config(struct inst *s, struct pending *pd)
+{
+	struct entry *was = s->have_old ? findentry(&s->old, s->cur.path) : NULL;
+
+	if (was && was->type != 'f')
+		was = NULL;
+	if (was && s->cfgsize == was->size && !strcmp(s->cfgsum, was->sha256))
+		return;
+	if (s->cfgsize == s->cur.size && !strcmp(s->cfgsum, s->cur.sha256))
+		pd->how = SAME;
+	else if (was && was->size == s->cur.size && !strcmp(was->sha256, s->cur.sha256))
+		pd->how = KEEP;
+	else {
+		pd->how = PKGNEW;
+		pd->fresh = !was;
+	}
+}
+
 static int
 begin(void *arg, struct tarentry *e)
 {
@@ -164,7 +218,19 @@ begin(void *arg, struct tarentry *e)
 	case '0':
 	case '2':
 		s->cur.type = e->type == '0' ? 'f' : 'l';
-		if (parents(s, s->target) < 0 || in_the_way(s, e->name, s->target) < 0)
+		if (parents(s, s->target) < 0)
+			return -1;
+		s->cfg = s->cur.type == 'f' && metahas(&s->new.m, "config", e->name);
+		s->cfgdisk = 0;
+		/* a config file that's there, and not another package's, is kept or
+		   replaced (config(), below): it isn't in the way */
+		if (s->cfg && lstat(s->target, &st) == 0 && S_ISREG(st.st_mode) &&
+		    !theirs(s, e->name)) {
+			s->cfgdisk = 1;
+			s->cfgsize = st.st_size;
+			if (hashfile(s->target, s->cfgsum) < 0)
+				s->cfgsize = -1;
+		} else if (in_the_way(s, e->name, s->target) < 0)
 			return -1;
 		s->tmp = xstrdup(s->target);
 		*strrchr(s->tmp, '/') = 0;
@@ -196,8 +262,10 @@ begin(void *arg, struct tarentry *e)
 			s->cappend = s->cappend ? 2 * s->cappend : 64;
 			s->pend = xrealloc(s->pend, s->cappend * sizeof(*s->pend));
 		}
+		memset(&s->pend[s->npend], 0, sizeof(*s->pend));
 		s->pend[s->npend].tmp = s->tmp;
 		s->pend[s->npend].target = s->target;
+		s->pend[s->npend].cfg = s->cfg;
 		s->npend++;
 		s->tmp = s->target = NULL;
 		return 0;
@@ -283,6 +351,8 @@ end(void *arg)
 			chown(pd->tmp, s->cur.uid, s->cur.gid);
 		ut.actime = ut.modtime = s->mtime;
 		utime(pd->tmp, &ut);
+		if (s->cfgdisk)
+			config(s, pd);
 	}
 	addentry(&s->new, &s->cur);
 	return 0;
@@ -317,6 +387,31 @@ undo(struct inst *s)
 	rmdirs(s->made, s->nmade);
 }
 
+/* Removes the file or link that e of m's package installed at p, but keeps a config file
+   that has been changed, saying so: -1, having said why, if it can't. The FILE.pkgnew
+   an upgrade put beside a config file goes too. */
+static int
+remove_entry(struct meta *m, struct entry *e, const char *p)
+{
+	if (e->type == 'f' && metahas(m, "config", e->path)) {
+		char *new = xsprintf("%s.pkgnew", p), sum[65];
+		struct stat st;
+
+		unlink(new);
+		free(new);
+		if (lstat(p, &st) == 0 && (!S_ISREG(st.st_mode) || st.st_size != e->size ||
+		    hashfile(p, sum) < 0 || strcmp(sum, e->sha256))) {
+			say("/%s was changed here, so it's kept\n", e->path);
+			return 0;
+		}
+	}
+	if (unlink(p) < 0 && errno != ENOENT) {
+		warn("can't remove %s: %s", p, strerror(errno));
+		return -1;
+	}
+	return 0;
+}
+
 /* What an upgrade leaves behind: the old version's files that the new one doesn't
    have. */
 static void
@@ -335,8 +430,7 @@ remove_leftovers(struct inst *s)
 		if (e->type == 'd')
 			dirs[nd++] = p;
 		else {
-			if (unlink(p) < 0 && errno != ENOENT)
-				warn("can't remove %s: %s", p, strerror(errno));
+			remove_entry(&s->old.m, e, p);
 			free(p);
 		}
 	}
@@ -352,25 +446,33 @@ remove_leftovers(struct inst *s)
  * removing it takes them out, and is refused while one is someone's login shell.
  */
 
-/* m's shells, NULL-terminated */
+/* What m's "key value" lines say for key, NULL-terminated */
 static char **
-shells(struct meta *m)
+values(struct meta *m, const char *key)
 {
 	char **v = xmalloc(sizeof(char *));
 	const char *s = m->extra, *e;
+	size_t k = strlen(key);
 	int n = 0;
 
 	while (s && (e = strchr(s, '\n'))) {
-		if (!strncmp(s, "shell ", 6)) {
+		if (!strncmp(s, key, k) && s[k] == ' ') {
 			v = xrealloc(v, (n + 2) * sizeof(char *));
-			v[n] = xmalloc(e - s - 5);
-			memcpy(v[n], s + 6, e - s - 6);
-			v[n++][e - s - 6] = 0;
+			v[n] = xmalloc(e - s - k);
+			memcpy(v[n], s + k + 1, e - s - k - 1);
+			v[n++][e - s - k - 1] = 0;
 		}
 		s = e + 1;
 	}
 	v[n] = NULL;
 	return v;
+}
+
+/* m's shells, NULL-terminated */
+static char **
+shells(struct meta *m)
+{
+	return values(m, "shell");
 }
 
 static int
@@ -541,21 +643,7 @@ check_shells(struct inst *s)
 static char **
 boots(struct meta *m)
 {
-	char **v = xmalloc(sizeof(char *));
-	const char *s = m->extra, *e;
-	int n = 0;
-
-	while (s && (e = strchr(s, '\n'))) {
-		if (!strncmp(s, "boot ", 5)) {
-			v = xrealloc(v, (n + 2) * sizeof(char *));
-			v[n] = xmalloc(e - s - 4);
-			memcpy(v[n], s + 5, e - s - 5);
-			v[n++][e - s - 5] = 0;
-		}
-		s = e + 1;
-	}
-	v[n] = NULL;
-	return v;
+	return values(m, "boot");
 }
 
 /* what follows an inittab line's third colon, or NULL */
@@ -687,6 +775,20 @@ check_boots(struct inst *s)
 	freev(b);
 }
 
+/* Before anything is put in place: each config line names a file in the package */
+static void
+check_configs(struct inst *s)
+{
+	char **c = values(&s->new.m, "config");
+	struct entry *e;
+	int i;
+
+	for (i = 0; c[i]; i++)
+		if (!(e = findentry(&s->new, c[i] + 1)) || e->type != 'f')
+			fail(s, "its config file %s isn't a file in it", c[i]);
+	freev(c);
+}
+
 int
 install_file(const char *file, const char *from, const char *server, const char *expect)
 {
@@ -723,6 +825,7 @@ install_file(const char *file, const char *from, const char *server, const char 
 	if (r == 0 && !s->err[0] && !s->same) {
 		check_shells(s);
 		check_boots(s);
+		check_configs(s);
 	}
 
 	ok = !s->err[0] && (r == 0 || s->same);
@@ -734,15 +837,28 @@ install_file(const char *file, const char *from, const char *server, const char 
 			warn("can't install %s: %s", file, s->err);
 	} else {
 		/* everything's read and checked: put it in place */
-		for (i = 0; i < s->npend; i++)
-			if (rename(s->pend[i].tmp, s->pend[i].target) < 0) {
-				warn("can't put %s in place: %s; %s is only partly installed",
-					s->pend[i].target, strerror(errno), s->new.m.name);
+		for (i = 0; i < s->npend; i++) {
+			struct pending *pd = &s->pend[i];
+			char *new = pd->cfg ? xsprintf("%s.pkgnew", pd->target) : NULL;
+			const char *to = pd->how == PKGNEW ? new : pd->target;
+
+			if (pd->how == KEEP || pd->how == SAME)
+				unlink(pd->tmp);
+			else if (rename(pd->tmp, to) < 0) {
+				warn("can't put %s in place: %s; %s is only partly installed", to,
+					strerror(errno), s->new.m.name);
 				for (; i < s->npend; i++)
 					unlink(s->pend[i].tmp);
 				ok = 0;
-				break;
 			}
+			/* a FILE.pkgnew left by an earlier upgrade is out of date once
+			   FILE is the package's */
+			if (ok && pd->cfg && (pd->how == PUT || pd->how == SAME))
+				unlink(new);
+			free(new);
+			if (!ok)
+				break;
+		}
 		if (s->have_old)
 			remove_leftovers(s);
 		s->new.installed = time(NULL);
@@ -760,6 +876,13 @@ install_file(const char *file, const char *from, const char *server, const char 
 					s->new.m.name, s->old.m.version, s->new.m.version);
 		} else if (ok)
 			say("Installed %s %s\n", s->new.m.name, s->new.m.version);
+		for (i = 0; ok && i < s->npend; i++)
+			if (s->pend[i].how == PKGNEW) {
+				const char *path = s->pend[i].target + strlen(root);
+
+				say("%s was %s, so it's kept: the package's is %s.pkgnew\n", path,
+					s->pend[i].fresh ? "here already" : "changed here", path);
+			}
 		if (ok) {
 			char **sh = shells(&s->new.m), **b = boots(&s->new.m);
 
@@ -891,10 +1014,8 @@ remove_package(const char *name)
 			dirs[nd++] = p;
 			continue;
 		}
-		if (unlink(p) < 0 && errno != ENOENT) {
-			warn("can't remove %s: %s", p, strerror(errno));
+		if (remove_entry(&r.m, e, p) < 0)
 			ret = -1;
-		}
 		free(p);
 	}
 	rmdirs(dirs, nd);
@@ -934,6 +1055,8 @@ verify_package(const char *name)
 
 		if (lstat(p, &st) < 0)
 			problem = "missing";
+		else if (e->type == 'f' && metahas(&r.m, "config", e->path))
+			;	/* the Mac's owner's to change: it only has to be there */
 		else if (e->type == 'd' && !S_ISDIR(st.st_mode))
 			problem = "not a directory";
 		else if (e->type == 'l' && (!S_ISLNK(st.st_mode) ||

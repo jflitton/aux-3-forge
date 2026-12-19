@@ -4,7 +4,7 @@ B=/usr/local/bin
 fail=0
 check() { if [ "$1" = 0 ]; then echo "ok   $2"; else echo "FAIL $2"; fail=1; fi; }
 
-pkg install $B/gzip-*.pkg; check $? "pkg install"
+pkg install -y $B/gzip-*.pkg; check $? "pkg install"
 pkg files gzip
 
 gzip --version | sed -n 1p
@@ -39,7 +39,7 @@ grep "already has .gz suffix" err >/dev/null; check $? "  and says so"
 echo "x" | gzip -dc 2>err; test $? = 1; check $? "not gzip data exits 1"
 grep "not in gzip format" err >/dev/null; check $? "  and says so"
 
-pkg remove gzip; check $? "pkg remove"
+pkg remove -y gzip; check $? "pkg remove"
 # (A/UX's sh has no "!", and its test no -h)
 if ls $B/gzip $B/gunzip $B/zcat >/dev/null 2>&1; then false; fi; check $? "  removed its files"
 

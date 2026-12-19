@@ -40,8 +40,10 @@ emulator, and the binary would carry Apple's libc.
 A/UX can't realistically do TLS, so `pkg` speaks plain HTTP. Integrity comes from the
 index instead:
 
-- The server holds an `index` listing every package with its SHA-256, and a signature
-  of the index (Ed25519).
+- The server holds an `index` listing its packages, each with its SHA-256, and a
+  signature of the index (Ed25519). Since 2026-12-19 the list is dated and names only
+  each package's newest version ("Lists are dated", "Lists name only the newest
+  version").
 - The maintainer keeps the signing key and signs once per publish, when the index is
   rebuilt. Packages themselves aren't signed; the index's hashes cover them. Authors who
   aren't the maintainer send packages in, or run their own server with their own key.
@@ -69,7 +71,9 @@ server".
 
 If any file in a package already exists and doesn't belong to that same package (as in an
 upgrade), `pkg` refuses the whole package before writing anything. There's no `--force`.
-Directories that already exist, such as `/usr/local/bin`, are shared. Replacing A/UX's own
+Directories that already exist, such as `/usr/local/bin`, are shared. A config file
+found on the disk is the one exception, and it's kept, not overwritten (2026-12-19,
+"Config files"). Replacing A/UX's own
 files isn't needed: fixes to A/UX itself go through the patches (`make-disk.sh`), and new
 software goes in `/usr/local`.
 
@@ -256,7 +260,8 @@ that turns checking off is spelled out (as apt's `--allow-unauthenticated` and d
 ### Exit status
 
 0 done; 1 couldn't, or found nothing (`search`, `owner`, `info`), or `verify` found
-changes; 2 a mistake on the command line.
+changes, or wasn't told to go ahead (2026-12-19, "pkg asks first"); 2 a mistake on the
+command line.
 
 ## 2026-10-30: ports
 
@@ -308,7 +313,8 @@ A package can need a newer pkg than the one installed, which refuses it ("upgrad
 `pkg upgrade` went through packages in alphabetical order, so pkg 0.2 refused mksh,
 which comes before pkg, and then upgraded pkg. Now pkg goes first, and if there's more
 to do, pkg runs the new pkg in its own place to do it: `pkg upgrade` again, with the same
-packages less pkg. The new pkg is `/usr/local/bin/pkg`, where its package puts it, and
+packages less pkg (from pkg 0.7, `pkg upgrade -y` with the packages still to upgrade:
+2026-12-19, "pkg asks first"). The new pkg is `/usr/local/bin/pkg`, where its package puts it, and
 it keeps the lock, as it's the same process; if it can't be run, the old one carries on.
 With `-r` the old one always carries on, since the pkg running isn't the one it
 upgraded. From pkg 0.4: older ones still go in alphabetical order.
@@ -364,7 +370,8 @@ short of the server and GitHub.
 signature with the key that's about to sign the new one, and downloads every package it
 names, checking each. So there's no local copy of the site to keep in step, and a package
 changed on the server is caught rather than signed again. It only adds: a package can't
-be taken off with it. The ports publish with it too.
+be taken off with it, though a new version takes its older one's line in the list
+(2026-12-19, "Lists name only the newest version"). The ports publish with it too.
 
 ### GitHub releases, for getting pkg by hand
 
@@ -391,3 +398,125 @@ newer pkg, as `--daynaport` needed 0.5, not with every release.
 how the server is hosted (2026-10-30, "The repository is public"). It's kept in `.env`,
 beside the key, and `.envrc` exports it with direnv. Only it: the tools read the key from
 `.env` themselves, so it isn't in every program's environment.
+
+## 2026-12-19: pkg 0.7, from the 286
+
+### What came back from 2.11BSD-286
+
+pkg 0.6 was ported to 2.11BSD on the 286 (github.com/jflitton/2.11BSD-286,
+`usr/src/local/pkg`) and grew there, to 0.16. Reading the two side by side, four of its
+changes suit A/UX as well, and are below. The rest answer a 16-bit machine at 10 MHz, or
+a system that is itself made of packages, and stay there: BLAKE2s and CRC-32 where pkg
+has SHA-256, gunzip as a program of its own, lists and records read a line at a time,
+hard links (gzip's other names are symbolic links here), the system's own files as
+packages (A/UX's are Apple's, and can't be published), and FreeBSD's command names
+(2026-10-30, "The command line", settled ours).
+
+None of the four stops a pkg 0.6 or older from working with the server: the list is
+still format 1, and only a package with a `config` line is one they refuse ("Format 4").
+
+### Lists are dated, and an older one is refused
+
+Over plain HTTP, anyone on the way could answer `pkg update` with an old list, properly
+signed, and keep a fix from a Mac for as long as they liked. So a list says when it was made, and pkg
+refuses one older than the list it has from the same address, keeping the one it has.
+
+- The date is a line `# date SECONDS`, a comment to pkg 0.6 and older, which skip it.
+  Making it a real line would have made the list format 2, which they refuse, and a pkg
+  that refuses the list can't fetch the pkg that reads it.
+- A list with no date is older than any with one. Otherwise the lists signed before
+  this, which have none, could still be sent.
+- Only from the same address: a list from another address (`-s`, a mirror, a `server`
+  line naming other packages) isn't compared with the one pkg has. Whoever can change
+  what a Mac is sent does it to the address the Mac asks.
+- `pkg update --older` takes an older list, for a server that really has gone back. It's
+  spelled out, as `--unsigned` is: it turns a check off.
+- The tools date a list now, and `pkg-publish.py` later than the list it replaces, so a
+  clock that's behind can't make a list pkg refuses.
+
+This stops a Mac being taken back to an older list. It doesn't stop the list pkg has
+from being sent again and again, hiding newer ones. Considered: lists that expire. That needs the Mac's clock to be right, and these Macs'
+batteries are thirty years old; and a server whose owner is away would lock its users
+out.
+
+### A list that hasn't changed isn't checked again
+
+When `pkg update` checks a list's signature, `servers` keeps the key that signed it and
+the list's SHA-256. A list from the same address with that SHA-256 is the list that key
+signed, so while the key is still trusted for that server, pkg doesn't fetch `index.sig`
+or check the signature again. How long the check takes on a 68030 hasn't been measured
+(in QEMU's Quadra 800, 50 ms), so this may save little; it costs one SHA-256 of the
+list, and saves a request either way.
+
+pkg knows the list by the SHA-256 in `servers`, not by comparing it with the copy in
+`lists/`. The list is saved before `servers` is, so a pkg that stops between the two
+leaves a list that `servers` doesn't describe; if that list had been taken unsigned
+(`--unsigned`), comparing copies would have passed it as signed the next time. A list
+that was taken unsigned is fetched with its `index.sig` every time.
+
+### Lists name only the newest version
+
+The server's list had a line for every version ever published, seven for four packages,
+and pkg uses only the highest of each. `pkg-repo.py` now lists the newest version of
+each package. Older packages stay on the server, unlisted, so a pkg that read the list
+before can still fetch what it named. pkg 0.6 and older read such a list as they read
+any. `pkg-publish.py` refuses a package older than the one listed.
+
+`pkg-publish.py` still downloads every package the list names and checks it (2026-11-06,
+"The server's list is fetched, not kept"), now one for each package. The 286's tools
+stopped downloading them, when adding four packages took minutes; that's not needed here
+yet.
+
+### Config files
+
+A package's files are replaced by its next version, which is wrong for a file its user
+is meant to edit: an upgrade would undo their settings, silently. So `+PKG` can say
+`config /usr/local/etc/NAME.conf`, as dpkg's conffiles and FreeBSD's `@config` do, and for
+that file pkg compares three things: the file on the disk, the one the version before
+installed (its record has the checksum), and the new package's.
+
+- On the disk as the version before installed it: replaced, as any file is.
+- Changed on the disk, and the package's hasn't changed: left, with nothing said.
+- Changed on the disk, and the package's has changed too: left, and the package's goes
+  beside it as `FILE.pkgnew`, with a line saying so. pkg doesn't merge them.
+- `pkg remove` leaves one that was changed, and says so. `pkg verify` only checks it's
+  there.
+
+A config file found on the disk that no package owns is kept the same way, not refused
+as a file in the way: otherwise a package removed with its settings left behind couldn't
+be installed again. Nothing is overwritten, so the rule the refusal is for still holds
+(2026-10-29, "Packages never overwrite files they don't own"). Another package's file is
+still in the way.
+
+The record keeps the package's file, not the one on the disk, so the next upgrade can
+tell whether the package's has changed. `FILE.pkgnew` isn't in the record: pkg removes
+it once `FILE` is the package's again, and with the package.
+
+### Format 4
+
+As with formats 2 and 3, pkg 0.6 would install a package with a `config` line and ignore
+the line, replacing the file. So such packages are format 4, which needs pkg 0.7; pkg
+0.6 refuses them ("upgrade pkg"), and `pkg upgrade` upgrades pkg first. Others stay
+formats 1 to 3.
+
+### pkg asks first
+
+`install`, `upgrade` and `remove` show what they're about to do and ask, `Go ahead?
+[y/N]`. What matters most is that pkg does exactly what was meant or nothing
+(2026-10-30, "The command line"), and `pkg upgrade` names nothing: the first anyone saw
+of what it meant was its having been done.
+
+- Only `y` is yes. No answer at all, as when a script runs pkg, is a no, and pkg says
+  that `-y` goes ahead. Considered: going ahead unasked when nobody is at a terminal,
+  so that scripts written for pkg 0.6 carry on. But a question nobody saw hasn't been
+  agreed to, and a script that means it can say `-y`.
+- `-y` goes ahead without showing or asking: what pkg prints is then what 0.6 printed.
+- `-n` only shows. It changes nothing, so it takes no lock, and exits 0.
+- Nothing to do, nothing to ask: `pkg upgrade` with everything up to date just says so.
+- Not being told to go ahead exits 1: pkg didn't do what it was asked.
+
+When pkg upgrades itself and has the new pkg do the rest (2026-10-31), it runs `pkg
+upgrade -y` with the packages still to upgrade: those are what was agreed to. A pkg 0.6
+or older runs the new one as plain `pkg upgrade`, so the upgrade to 0.7 asks about the
+rest, once. From a script it gets no answer and leaves the rest for the next `pkg
+upgrade -y`.

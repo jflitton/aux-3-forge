@@ -46,8 +46,24 @@ for it to `/etc/inittab`, after the one that runs `/etc/rc`:
 with the first `pkNN` id that's free, and the tab and comment naming the package.
 Removing the package takes the line out, found by what follows its third colon, so the
 id, run levels and action can be changed (`off` stops it running). A package with a
-`boot` line is format 3, which needs pkg 0.5 or later; packages with neither line are
-format 1.
+`boot` line is format 3, which needs pkg 0.5 or later.
+
+`config PATH`, which may be given more than once, names a file in the package that its
+users may change, such as its settings, as a path from `/` (`config
+/usr/local/etc/hello.conf`). It must be a regular file, not a link. Where that file is
+on the disk already, and isn't another package's, installing the package:
+
+- replaces it, if it's as the version installed before put it there;
+- leaves it, if it's the same as the package's, or if the package's is the same as the
+  version before's;
+- otherwise leaves it and puts the package's beside it as `PATH.pkgnew`, saying so. A
+  `PATH.pkgnew` is removed once `PATH` is the package's again, and with the package.
+
+So a config file found on the disk is never in the way, as any other file would be. The
+record has the package's file, not the one kept, so `pkg verify` only checks that a
+config file is there. Removing the package leaves a config file that isn't as the package
+installed it. A package with a `config` line is format 4, which needs pkg 0.7 or later;
+packages with none of these lines are format 1.
 
 Every other member is the
 package's content: regular files, directories and symbolic links, with their modes,
@@ -70,12 +86,22 @@ A server is a URL ending in `/`, under which are:
 `index`:
 
     aux-pkg-index 1
+    # date 1796490349
     hello	1.0-1	12345	SHA256	hello-1.0-1.pkg	Prints a greeting
 
 The first line names the format. Then one line per package: name, version, size in bytes,
 the SHA-256 of the package file (64 lowercase hex digits), its path relative to the
-server, and its summary. Lines starting with `#` are ignored. A name may appear more than
-once, at different versions; `pkg` takes the highest.
+server, and its summary. Other lines starting with `#` are ignored.
+
+`# date SECONDS` says when the list was made, in seconds since 1970. pkg 0.7 and later
+refuse a list older than the one they have from the same address, unless told to take it
+(`pkg update --older`); a list without the line is older than any with one. The line is
+written as a comment so that pkg 0.6 and older, which don't know it, skip it: the format
+is still 1.
+
+A name may appear more than once, at different versions, and `pkg` takes the highest.
+`pkg-repo.py` lists only the newest version of each package, as that's the only one pkg
+uses; older packages can stay on the server, unlisted.
 
 `index.sig`: one or more lines of
 
@@ -109,8 +135,13 @@ one or more keys trusted to sign its list, or `unsigned`, or both. Keys are trus
 for the server they're given for. Servers are searched in this order: main, then the
 repo lines as written.
 
-`servers`: a line per server, in that order: its name, URL, and `signed` or `unsigned`,
-separated by tabs. `pkg update` writes it after the lists.
+`servers`: a line per server, in that order: its name, URL, `signed` or `unsigned`, the
+date of its list (0 if the list has none), the public key that signed the list, and the
+SHA-256 of the list that key signed (`-` for both if it's unsigned), separated by tabs.
+`pkg update` writes it after the lists. pkg 0.6 and older wrote the first three fields,
+which pkg still reads. The date is what lets `pkg update` refuse an older list. The key
+and the SHA-256 let it not check a signature twice: a list with that SHA-256, from the
+same address, is the one that key signed, while the key is still trusted.
 
 The record of an installed package: `key value` lines as in `+PKG`, with its `format`
 (plus `installed`, the
