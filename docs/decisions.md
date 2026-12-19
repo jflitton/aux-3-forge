@@ -51,3 +51,20 @@ aux-3-forge keeps "aux-3", so people looking for A/UX 3 still find it, and says 
 things for A/UX 3 are made: patched disks, pkg and its packages, ports. GitHub sends aux-3
 and aux-3-patches here, and pkg 0.6's record (`url`) still names aux-3, so no repository
 may take those names again.
+
+## 2026-12-19: what the docs hold
+
+### `findings.md` is findings, not the log
+
+`docs/findings.md` began as a lab notebook: a dated record of which disk image went to
+which Mac and what came back, among the facts it turned up. Once the repository was
+public, most of that was no use to a reader, who has neither those Macs nor those images,
+and it buried the part they do need: what A/UX and the hardware do, what each patch
+changes, and why. So the log was taken out, with the workspace's layout and the test
+beds, and kept outside the repository; `findings.md` has the facts, by patch, with the
+reason for each hook. A finding goes in as a fact someone else can use and check; the
+story of finding it doesn't.
+
+The same went for one section of `patches/daynaport/NOTES.md`, the record of the driver's
+first probe, cut to what the driver relies on. Everything before this is still in git's
+history.

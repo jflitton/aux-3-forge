@@ -13,7 +13,8 @@ here by its author).
 
 0.2 (`src/dayna.c`): attaches `dp0`, an Ethernet interface with ARP and IP; ping,
 telnet and ftp work on the 605 (2026-10-29), about 120 KB/s; the attempts to do better
-are under Throughput. 0.1-probe (one READ/WRITE test at boot) worked there too, below.
+are under Throughput. 0.1-probe (one READ/WRITE test at boot) worked there too ("What the
+first probe showed").
 Disk: `make-disk.sh ... --daynaport`, or `apply.sh DISK [IP [NETMASK
 [GATEWAY [DNS]]]]` on a copy of any A/UX 3.1 disk, links `dp0` into `/unix` on the host,
 so the first boot needs no relink and restart; with IP it also writes `NETADDRS` and
@@ -133,15 +134,15 @@ every `/etc/hosts` lookup wait out the timeouts first. `nslookup` is
   d0. No `memcpy`/`memset` in the kernel (`bcopy`, `bzero`, `bcmp` are there). HZ is 60.
   The kernel `printf` has no field widths.
 
-## Probe on the 605 (2026-10-29, BlueSCSI V2 2.0f at id 5, bus 1)
+## What the first probe showed
 
-Module linked by autoconfig and ran at init-last. INQUIRY of ids 0-6: disks at 0 and 2,
-SST_SEL ("Cannot select SCSI device") on the empty ids. Receive buffer physically
-contiguous; characteristics were 0; ENABLE good; MAC 00:80:19:a3:88:53 (Dayna's OUI, not
-a Wi-Fi MAC). 40 READ(6) of 4096 bytes in 134 ticks (120 of them the test's own gaps): all
-returned 0 (a short read is not SST_LESS), an empty one 6 bytes; 3 broadcast frames, 668
-bytes, the first IPv4 from b8:06:0d:32:96:ff. WRITE(6) of 60 bytes: good. So `datasent` is
-the true response length (the "count matched" figure was cut off at the window's edge).
+0.1-probe, one READ and WRITE test at boot, on the 605 with a BlueSCSI V2 (firmware
+2.0f) at id 5 of bus 1. A READ(6) of 4096 bytes returns good status whether or not
+frames are waiting: a short read is not SST_LESS, and an empty one is 6 bytes. So
+`datasent` is the true length of the response. The receive buffer is physically
+contiguous. A WRITE(6) of a 60-byte frame is good. INQUIRY of an empty id gives SST_SEL
+("Cannot select SCSI device"). The adapter's Ethernet address has Dayna's OUI, not the
+Wi-Fi interface's.
 
 ## The kernel's own scan
 

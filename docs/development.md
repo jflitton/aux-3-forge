@@ -19,8 +19,8 @@ the ports', are made with `tools/pkg-build.py` and published with `tools/pkg-pub
 This guide is for changing a patch, adding one, rebuilding the `bin/` files, or testing in
 emulators. To just make a disk, follow the [README](../README.md).
 
-Technical notes: [findings.md](findings.md) (how A/UX boots, and how the MEMCjr and Sonora
-support came together) and [patches/daynaport/NOTES.md](../patches/daynaport/NOTES.md) (the
+Technical notes: [findings.md](findings.md) (how A/UX boots, and what each Mac patch
+changes and why) and [patches/daynaport/NOTES.md](../patches/daynaport/NOTES.md) (the
 network driver, and linking it into `/unix`).
 
 ## Layout
