@@ -1,6 +1,6 @@
 format 1
 name pkg
-version 0.6
+version 0.7
 summary Installs, upgrades and removes packages
-url https://github.com/jflitton/aux-3
-built pkg-v0.6
+url https://github.com/jflitton/aux-3-forge
+built pkg-v0.7
