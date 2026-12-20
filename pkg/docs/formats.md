@@ -1,9 +1,8 @@
 # Formats
 
 The files `pkg` reads and writes. Each has a format number; `pkg` refuses a number higher
-than it knows (see [decisions.md](decisions.md), "No dependencies yet"). All text is
-ASCII lines ending in a newline; fields are separated by one tab, so names and paths may
-contain spaces (Mac files often do) but not tabs or newlines.
+than it knows. All text is ASCII lines ending in a newline; fields are separated by one
+tab, so names and paths may contain spaces (Mac files often do) but not tabs or newlines.
 
 ## Names, versions and paths
 

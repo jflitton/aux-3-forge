@@ -111,8 +111,6 @@ on the way.
 - **Go ahead unasked**, unless told to with `-y`.
 - **Dependencies**: each package has what it needs.
 
-[docs/decisions.md](docs/decisions.md) says why.
-
 ## Making packages
 
 Lay the files out under a directory as they'll be installed, add a `+PKG` there:

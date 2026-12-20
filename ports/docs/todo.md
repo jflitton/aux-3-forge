@@ -1,8 +1,7 @@
 # To do
 
 What isn't known or done yet. When an item is settled, take it out, and put what was
-decided in [decisions.md](decisions.md) or what was learned in
-[development.md](development.md).
+learned in [development.md](development.md).
 
 ## Testing
 

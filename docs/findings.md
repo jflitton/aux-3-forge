@@ -494,8 +494,8 @@ at 0.0.0.0, broadcast 255.255.255.255 and no other default route, the DISCOVER l
 through it and the server's broadcast reply comes back in. A/UX takes 0.0.0.0 as an
 address; the kernel widens its netmask to the class's (255.0.0.0), and its network route
 is the default route. netsetup's `dhcpc` does this at boot: on the 605, a `--daynaport`
-disk made without `--ip` had dp0's address from the router at its first start. Details,
-and A/UX's ioctl numbers (not 4.3BSD's), are in `ports/docs/decisions.md` ("netsetup"). A/UX's `ifconfig` can't take 255.255.255.255 (inet_addr gives -1),
+disk made without `--ip` had dp0's address from the router at its first start. A/UX's
+ioctl numbers (not 4.3BSD's) are in `ports/netsetup/src/net.h`. A/UX's `ifconfig` can't take 255.255.255.255 (inet_addr gives -1),
 and `route` exits 1 even when it worked. `nslookup` (BIND 4.8's) times out against a
 UniFi router whose DNS the libc resolver uses fine; not looked into.
 

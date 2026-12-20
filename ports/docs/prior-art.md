@@ -1,9 +1,7 @@
 # Prior art
 
 What there was for building software for A/UX when this repository started
-(researched 2026-10-30). None of it is used as code; [decisions.md](decisions.md), "Written
-ourselves", says why, and how GCC's and binutils' old A/UX support serve as a description
-of A/UX.
+(researched 2026-10-30). None of it is used as code.
 
 - **uyjulian/aux_crosscompile_toolchain**
   (https://github.com/uyjulian/aux_crosscompile_toolchain). No license; "not yet ready
