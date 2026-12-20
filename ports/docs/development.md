@@ -52,16 +52,16 @@ it's in.
 | File | What |
 |---|---|
 | `+PKG` | The package's description (`pkg/docs/formats.md`); its version is the program's, then `-N` for our build of it |
-| `source` | The source tarball's URL and SHA-256, on one line |
+| `source` | The source tarball's URL and SHA-256, on one line. Any further lines, written the same way, name more files to publish as the package's source, which aren't unpacked: what a repackaged binary was built from |
 | `src/` | For a program of our own, instead of `source`: its source, copied as it is |
 | `*.patch` | Patches to the source, applied in name order with `patch -p1` |
 | `build.sh` | Run by `/bin/sh -e` in a build directory, with `SRC` (the unpacked source), `STAGE` (where to install, laid out from /) and `TESTDIR` (files the test needs) set, `sdk/bin` first in PATH and `CONFIG_SITE` set |
 | `aux-test.sh` | Run in A/UX, with pkg, the package and TESTDIR's files in `/usr/local/bin`; it installs the package with pkg, checks it, removes it, and exits non-zero if anything failed |
 
 `tools/build-port.py` does the rest: the download (into `dist/`, checked against the
-SHA-256 every time), unpacking and patching (into `build/ports/NAME/`), the package, and a
-copy of the tarball and patches in `build/packages/source/`. A port with `src/` has
-nothing to download: `src/` is copied in its place.
+SHA-256 every time), unpacking and patching (into `build/ports/NAME/`), the package, and
+a copy of every file `source` names and the patches in `build/packages/source/`. A port
+with `src/` has nothing to download: `src/` is copied in its place.
 
 ## Publishing a port
 
@@ -76,13 +76,12 @@ direnv's `.envrc` exports `PKG_S3`) and the AWS CLI signed in to the server's bu
 
 `tools/pkg-publish.py` fetches the packages the server has, checks them against its
 signed list, adds the new one, signs the new list and uploads it (`-n` stops short of
-uploading). Then the source, into `source/NAME-VERSION/` beside it (docs/decisions.md,
-"GPL programs come with their source"): the upstream tarball, and `aux-3-forge.tar.gz`,
-the repository's files as `git ls-files --cached --others --exclude-standard` lists them,
-under `aux-3-forge/`: the SDK, the port and the tools that built it. (Until 2026-11-06 this was
-`aux-3-ports.tar.gz`, of the ports' own repository.) Like packages, these never change
-once they're up; upload them with `--cache-control "public, max-age=31536000,
-immutable"`.
+uploading). Then the source of a GPL program, into `source/NAME-VERSION/` beside it: the
+upstream tarball, and `aux-3-forge.tar.gz`, the repository's files as `git ls-files
+--cached --others --exclude-standard` lists them, under `aux-3-forge/`: the SDK, the port
+and the tools that built it. (Until 2026-11-06 this was `aux-3-ports.tar.gz`, of the
+ports' own repository.) Like packages, these never change once they're up; upload them
+with `--cache-control "public, max-age=31536000, immutable"`.
 
 ## Test scripts
 

@@ -6,7 +6,7 @@
  * whole package has been read, its checksum matched and no file found in the way; until
  * then nothing visible changes, and on any failure the temporaries, and directories made
  * for them, are removed again. A file in the way is one that exists and doesn't belong to
- * an older version of the same package: docs/decisions.md says why there's no --force.
+ * an older version of the same package. There's no --force.
  *
  * A config file (a "config /path" line in +PKG) is the Mac's owner's to change. One that
  * has been changed is kept: an upgrade puts the package's new one beside it as

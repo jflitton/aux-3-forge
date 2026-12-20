@@ -12,7 +12,7 @@ runs, except `tools/`, which is at the top of the repository.
 | `rt/` | The runtime pkg runs on under A/UX instead of Apple's libc: `crt0.S`, `sys.S` (syscalls), `libc.c`, `aux.h`, and `aux.ld`, the executable's layout |
 | `tools/` (at the top) | `pkg-build.py`, `pkg-repo.py` and `ed25519.py` for package makers and publishers; `publish.sh` (puts packages on a server kept in S3) and `pkg-publish.py` (adds packages to one, starting from what it has); `pkg-release.sh` (`make release`); `elf2aout.py` (ELF to A/UX COFF) and `aux-run.py` (runs a script in A/UX in QEMU) for the build and tests |
 | `test/` | `unit.c` (with vectors from `gen-unit.py`), `host-test.py` (end to end on this machine), `rt-test.c` (the runtime, in A/UX), `aux-test.sh` (all of it in A/UX, with `httpd.c` and `make-repo.py`) |
-| `docs/` | This guide, [decisions.md](decisions.md), [formats.md](formats.md), [publishing.md](publishing.md) |
+| `docs/` | This guide, [formats.md](formats.md), [publishing.md](publishing.md) |
 | `build/` | Everything built (ignored by git) |
 
 ## Setup

@@ -72,7 +72,7 @@ In `ports/`:
 | `sdk/` | The headers, libaux, the startup code, the linker scripts with the shared library's addresses, `aux-cc` and the tools that make an A/UX program |
 | `NAME/` | One per program (`gzip/`, `mksh/`, `netsetup/`): where its source comes from, with its SHA-256; any patches; how it's built and tested; its `+PKG` |
 | `test/` | Programs that test the SDK in A/UX |
-| `docs/` | [development.md](docs/development.md), [decisions.md](docs/decisions.md), [todo.md](docs/todo.md), [prior-art.md](docs/prior-art.md) |
+| `docs/` | [development.md](docs/development.md), [todo.md](docs/todo.md), [prior-art.md](docs/prior-art.md) |
 
 [`tools/build-port.py`](../tools/build-port.py), at the top of the repository, builds a
 port into a package and tests it.

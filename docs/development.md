@@ -13,8 +13,7 @@ Every tool is in `tools/` (below), whichever part uses it. The parts meet in a f
 `bin/` ("Building `bin/`", below); pkg's and the ports' tests boot A/UX in QEMU with
 `tools/aux-run.py`, which writes the disk with `tools/ufsput.py`; and packages, pkg's and
 the ports', are made with `tools/pkg-build.py` and published with `tools/pkg-publish.py`
-(pkg's whole release is `make release` in `pkg/`). Why it's one repository:
-[decisions.md](decisions.md).
+(pkg's whole release is `make release` in `pkg/`).
 
 This guide is for changing a patch, adding one, rebuilding the `bin/` files, or testing in
 emulators. To just make a disk, follow the [README](../README.md).
@@ -32,7 +31,7 @@ network driver, and linking it into `/unix`).
 | `modules/` | Source the Mac patches share, one folder per part: `cuda/` (the Cuda transport), `memcjr/` and `sonora/` (board modules), `common/` (hooks the board modules share, and the checkpoint code). A module's `sites.py` finds the places in a kernel its code goes |
 | `pkg/`, `ports/` | pkg, and the SDK and ports (their own guides) |
 | `tools/` | Every part's tools: the patches', the build-all script, emulator helpers, pkg's and the ports' (below) |
-| `docs/` | This guide, `findings.md`, and `decisions.md` (decisions for the whole repository; pkg and the ports have their own) |
+| `docs/` | This guide and `findings.md` |
 | `build/` | Intermediate build files (ignored by git); `pkg/` and `ports/` have their own |
 | `local.mk` | This machine's A/UX disk image and Quadra 800 ROM, for pkg's and the ports' tests in QEMU (ignored by git; [pkg/docs/development.md](../pkg/docs/development.md), "Setup") |
 | `.env` | The key that signs the default server's package lists, and `PKG_S3`, the server's bucket (ignored by git; [pkg/docs/publishing.md](../pkg/docs/publishing.md)) |
