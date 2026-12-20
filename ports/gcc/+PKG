@@ -1,0 +1,6 @@
+format 1
+name gcc
+version 2.7.2-1
+summary The GNU C compiler: Jim Jagielski's build of GCC 2.7.2 for A/UX, of December 1995
+url https://gcc.gnu.org/
+license GPL-2.0-or-later

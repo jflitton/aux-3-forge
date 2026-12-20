@@ -3,15 +3,17 @@
 
   build-port.py [--test] NAME
 
-Paths are under ports/, except tools/ and pkg/. From NAME/: source (the tarball's URL
-and SHA-256 on one line), any *.patch (applied in name order with patch -p1), build.sh
-and +PKG. The tarball is downloaded into dist/ once and checked against its SHA-256 every
-time. A program of our own has its source in NAME/src/ instead of a source file. In
+Paths are under ports/, except tools/ and pkg/. From NAME/: source (the tarball's URL and
+SHA-256 on one line), any *.patch (applied in name order with patch -p1), build.sh and
++PKG. The tarball is downloaded into dist/ once and checked against its SHA-256 every
+time. Further lines in source name more files to publish as the package's source (what a
+repackaged binary was built from): downloaded and checked the same way, not unpacked. A
+program of our own has its source in NAME/src/ instead of a source file. In
 build/ports/NAME/ it's unpacked or copied (src/), built (build/, where build.sh runs) and
 installed (stage/, laid out from /); build.sh gets SRC, STAGE and TESTDIR, with sdk/bin
 first in PATH and CONFIG_SITE set, and puts any files its test needs in TESTDIR. Then
-build/packages/ gets NAME-VERSION.pkg, from tools/pkg-build.py, and build/packages/source/
-the tarball and patches it was built from (for a tarball).
+build/packages/ gets NAME-VERSION.pkg, from tools/pkg-build.py, and
+build/packages/source/ every file source names and the patches (for a tarball).
 
 --test then boots A/UX in QEMU (tools/aux-run.py) with pkg (pkg/build/aux/pkg, made if
 it isn't there), the package, build/test/ptyrun (for typing at interactive programs) and
@@ -71,10 +73,13 @@ def main():
     if '/' in name or not os.path.isfile(os.path.join(port, '+PKG')):
         die('no port %s (a folder in ports/ with a +PKG)' % name)
     pkg = meta(os.path.join(port, '+PKG'))
-    tarball = None
+    tarball, more = None, []
     if os.path.exists(os.path.join(port, 'source')):
-        url, sha256 = open(os.path.join(port, 'source')).read().split()
-        tarball = fetch(url, sha256)
+        lines = [line.split() for line in open(os.path.join(port, 'source'))
+                 if line.strip()]
+        if not lines or any(len(line) != 2 for line in lines):
+            die('%s/source: each line is a URL and a SHA-256' % name)
+        tarball, *more = [fetch(url, sha256) for url, sha256 in lines]
     elif not os.path.isdir(os.path.join(port, 'src')):
         die('port %s has neither a source file nor a src directory' % name)
     patches = sorted(f for f in os.listdir(port) if f.endswith('.patch'))
@@ -110,7 +115,8 @@ def main():
     if out.returncode:
         die('pkg-build: %s' % out.stderr.strip())
     package = out.stdout.strip()
-    for f in ([tarball] if tarball else []) + [os.path.join(port, p) for p in patches]:
+    for f in ([tarball] if tarball else []) + more + \
+            [os.path.join(port, p) for p in patches]:
         shutil.copy(f, os.path.join(packages, 'source'))
     print(package)
 
