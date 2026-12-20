@@ -32,8 +32,11 @@ Programs aren't changed to suit A/UX's libc: our headers describe its structures
 constants and types.
 
 Rejected: growing pkg's `rt/` into a whole libc, a larger job when A/UX's shared library
-has the core of one; and compiling on A/UX with 1990s gcc, which is slow, takes only old
-C, and puts Apple's libc into every program.
+has the core of one; and compiling on A/UX with 1990s gcc, which is slow and takes only
+old C. (It also puts Apple's libc into every program, which until 2026-12-20 ruled it out
+by itself. A package may hold such a program now: "A package may hold what a linker
+copied from Apple's libc", below. So whether the ports go on being cross-compiled is open
+again.)
 
 ### `libc1_s`, not `libc_s`
 
@@ -238,3 +241,39 @@ Commando can't fill a field in (none of Apple's 562 dialogs does), so the dialog
 show the current settings. Instead a field left empty keeps what the interface has, and
 netsetup takes its words in any order, as Commando may put them. Changing the network
 needs root, so the dialog only works when logged in as root.
+
+## 2026-12-20: what a package may hold
+
+### A package may hold what a linker copied from Apple's libc
+
+Until now no package held any Apple code: our ports call the shared library by address
+and take the rest from libaux. That was stricter than anything done for A/UX in its day.
+A/UX's `ld` copies `malloc`, `exit`, `strtol` and the like from `/lib/libc_s.a` into
+every program it links, so every program shipped for A/UX holds them: the vendors', and
+the GNU ports on jagubox, GCC among them, which John Coolidge ported at Apple
+([prior-art.md](prior-art.md)). So a package may now hold a program linked that way,
+whether it was built in the 1990s or is built now, in A/UX, with its `cc` or a GCC there.
+
+What this doesn't change:
+
+- **Nothing of Apple's goes into git**: not its libraries, its headers or anything else
+  from its media. A port that needs them gets them at build time, from a disk the builder
+  has.
+- **Apple's files aren't packaged as themselves**: no package of `libc.a`, of its headers
+  or of its programs. Only what a linker put into someone else's program.
+
+What it leaves open: whether our own ports go on being cross-compiled against libaux, now
+that one of the reasons for it is gone. Until that's decided they're built as they have
+been.
+
+### Programs from the A/UX archives may be packaged as they are
+
+A binary from jagubox, or an archive like it, may be published as a package. Its port
+names the archive's file by URL and SHA-256, as another port names its source tarball,
+and repackages it, so the binary isn't in git either. The package's description says
+whose build it is and of when, so nobody takes it for a new one. A GPL program's still
+comes with its source ("GPL programs come with their source"): the upstream tarball and
+the archive's diffs.
+
+The first would be GCC 2.7.2: a compiler in A/UX without cross-compiling one first, which
+is how A/UX's users got GCC too.
