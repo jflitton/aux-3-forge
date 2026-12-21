@@ -6,7 +6,7 @@ This repository has three parts, each with its own guide:
 |---|---|---|
 | The patches: `make-disk.sh`, `patches/`, `modules/` | Patched copies of an installed A/UX 3.1 disk image | This one |
 | `pkg/` | pkg, the package manager that runs in A/UX, and its server's tools | [pkg/docs/development.md](../pkg/docs/development.md) |
-| `ports/` | The SDK for cross-compiling programs for A/UX, and the programs packaged with it | [ports/docs/development.md](../ports/docs/development.md) |
+| `ports/` | The programs packaged for pkg, cross-compiled with its SDK or repackaged from the A/UX archives, and the SDK | [ports/docs/development.md](../ports/docs/development.md) |
 
 Every tool is in `tools/` (below), whichever part uses it. The parts meet in a few places:
 `--pkg` and `--daynaport` put pkg and the netsetup port on a disk, from copies in their

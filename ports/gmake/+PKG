@@ -1,0 +1,6 @@
+format 1
+name gmake
+version 3.74-1
+summary GNU make, as gmake: the jagubox A/UX archive's build of GNU make 3.74, of June 1996
+url https://www.gnu.org/software/make/
+license GPL-2.0-or-later
