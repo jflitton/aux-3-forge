@@ -19,6 +19,18 @@ reads too:
     AUX_DISK = /path/to/AUX_3_1_1GB.dsk
     AUX_ROM = /path/to/quadra_800.BIN
 
+The tests run in A/UX 3.0.1 too, given a 3.0.1 disk image as `AUX_DISK` on make's
+command line. `tools/make-301-disk.py` makes one in about a minute from an image of the
+A/UX 3.0.1 install CD and the 3.1 disk image: the CD's root partition, which holds a
+complete 3.0.1 system, on a copy of the 3.1 disk, booted once so that 3.0.1's
+autoconfig fits the kernel and device nodes to QEMU's Quadra 800:
+
+    AUX_ROM=/path/to/quadra_800.BIN python3 ../tools/make-301-disk.py \
+        /path/to/AUX_3.0.1_CD.iso /path/to/AUX_3_1_1GB.dsk /path/to/AUX_3_0_1.dsk
+    make test-port-mksh AUX_DISK=/path/to/AUX_3_0_1.dsk
+
+A/UX 3.0 can't be tested this way ([todo.md](todo.md)).
+
 ## Building and testing
 
     make                  the SDK (build/sdk/) and its test programs (build/test/)

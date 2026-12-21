@@ -4,7 +4,7 @@ Software for A/UX 3, Apple's Unix for 68k Macs, packaged for [pkg](../pkg/README
 A/UX's package manager: programs cross-compiled on macOS, and 1990s builds from the A/UX
 archives, repackaged. This is the `ports/` folder of aux-3-forge.
 
-**Status:** early. Five ports, built and tested on A/UX 3.1 (in QEMU), all on pkg's
+**Status:** early. Five ports, built and tested in A/UX 3.1 and 3.0.1, all on pkg's
 server (`pkg install gzip`), the GPL ones with their source beside them. gzip 1.14 and
 mksh R59c are cross-compiled; gcc 2.7.2 and GNU make 3.74 are builds from the jagubox
 archive; netsetup is a program of our own. less and vim are next.

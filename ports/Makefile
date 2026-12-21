@@ -20,9 +20,10 @@ CFLAGS = -m68020 -m68881 -Os -fno-asynchronous-unwind-tables $(WARN) \
 LDFLAGS = -nostdlib -static -T sdk/lib/aux.ld -Lsdk/lib -Wl,--build-id=none \
 	-Wl,--no-warn-rwx-segments
 
-# For tests in QEMU (tools/aux-run.py): a stock A/UX 3.1 disk image (never changed: tests
-# boot a clone) and a Quadra 800 ROM. Set AUX_DISK and AUX_ROM in local.mk at the top of
-# the repository (ignored by git) or on make's command line.
+# For tests in QEMU (tools/aux-run.py): a stock A/UX 3.1 disk image, or a 3.0.1 one from
+# tools/make-301-disk.py (never changed: tests boot a clone), and a Quadra 800 ROM. Set
+# AUX_DISK and AUX_ROM in local.mk at the top of the repository (ignored by git) or on
+# make's command line.
 -include ../local.mk
 export AUX_DISK AUX_ROM
 
