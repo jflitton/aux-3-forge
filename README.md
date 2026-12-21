@@ -10,7 +10,7 @@ included.
   installs, upgrades and removes software over the network, checking every download
   against a signed list.
 - **Software to add.** [The ports](ports/README.md) are programs packaged for pkg (so
-  far gzip, the mksh shell, the GCC C compiler, GNU make and netsetup): some
+  far gzip, the mksh shell, less, the GCC C compiler, GNU make and netsetup): some
   cross-compiled on a modern Mac with the kit that's there too, some 1990s builds from
   the A/UX archives, repackaged.
 

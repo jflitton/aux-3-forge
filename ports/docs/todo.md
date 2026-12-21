@@ -22,8 +22,7 @@ learned in [development.md](development.md).
 
 Still missing: strtod, strftime, asctime/ctime, execv/execvp, setvbuf,
 tmpfile/tmpnam, getc/putc as macros (they're functions now), termios (tcgetattr... on
-A/UX's termio ioctls), wide characters beyond the C locale. less and vim will need
-several.
+A/UX's termio ioctls), wide characters beyond the C locale. vim will need several.
 
 ## A/UX
 
@@ -32,12 +31,16 @@ several.
   returns one (`inet_makeaddr`?) before declaring it.
 - **What `_ac_s` and `_ac_r` are** (data.o sets `_ac_r = &_ac_s`, shared data at
   0x47fc205c). Nothing seems to need them yet.
-- **Whether A/UX's `man` finds pages in `/usr/local/man`.** It reads preformatted pages
-  from `/usr/catman`, at least.
 
 ## Ports
 
-- **less and vim**, next.
+- **vim**, next.
+- **less in CommandShell**, and on a real Mac. Tested on a pseudo-terminal as `mac2cs`, not
+  yet in a CommandShell window: whether its arrow keys reach less, and how fast it scrolls
+  back.
+- **Mac characters in less.** It shows bytes over 127 as codes (`<8E>`).
+  `LESSCHARDEF=8bcccbcc18b95.b.` has it send them as they are: whether a CommandShell
+  window then shows Mac characters is untried.
 - **mksh in CommandShell.** Tested on a pseudo-terminal in QEMU, not yet in a
   CommandShell window: whether its VT102 emulation draws mksh's line editing right, and
   whether its windows have a suspend key (`stty -a`), which pseudo-terminals don't.

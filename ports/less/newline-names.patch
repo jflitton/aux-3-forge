@@ -1,0 +1,45 @@
+The fix for CVE-2024-32487 has shell_quote put a newline in quotes, in the middle of a
+name. less 394 keeps its files' names quoted, and shell_unquote didn't know that form, so
+a file with a newline in its name no longer opened.
+
+--- a/filename.c
++++ b/filename.c
+@@ -59,6 +59,16 @@
+ #endif
+ 
+ /*
++ * Is this a newline that shell_quote put in quotes?
++ */
++	static int
++quoted_newline(s)
++	char *s;
++{
++	return (s[0] == openquote && s[1] == '\n' && s[2] == closequote);
++}
++
++/*
+  * Remove quotes around a filename.
+  */
+ 	public char *
+@@ -69,7 +79,7 @@
+ 	char *p;
+ 
+ 	name = p = (char *) ecalloc(strlen(str)+1, sizeof(char));
+-	if (*str == openquote)
++	if (*str == openquote && !quoted_newline(str))
+ 	{
+ 		str++;
+ 		while (*str != '\0')
+@@ -88,6 +98,12 @@
+ 		int esclen = strlen(esc);
+ 		while (*str != '\0')
+ 		{
++			if (quoted_newline(str))
++			{
++				*p++ = str[1];
++				str += 3;
++				continue;
++			}
+ 			if (esclen > 0 && strncmp(str, esc, esclen) == 0)
+ 				str += esclen;
+ 			*p++ = *str++;
