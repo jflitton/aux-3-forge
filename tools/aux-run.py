@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Boot a throwaway copy of an A/UX 3.1 disk in QEMU and run a shell script there.
+"""Boot a throwaway copy of an A/UX disk in QEMU and run a shell script there.
 
   aux-run.py [-t SECONDS] SCRIPT [FILE...]
 
@@ -9,7 +9,8 @@ first in PATH. Its output is printed here, and this exits with its status: 2 if 
 didn't finish within SECONDS (default 300), with a screenshot in build/run/screen.png.
 
 Environment (pkg's and ports' Makefiles set them from local.mk):
-  AUX_DISK     a stock A/UX 3.1 disk image; only read, the run boots a clone
+  AUX_DISK     a stock A/UX 3.1 disk image, or a 3.0.1 one from make-301-disk.py; only
+               read, the run boots a clone
   AUX_ROM      a Quadra 800 ROM, for QEMU's q800
 
 The disk is read and written with ufs.py and ufsput.py, beside this in tools/.

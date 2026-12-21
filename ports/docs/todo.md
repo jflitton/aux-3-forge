@@ -5,10 +5,10 @@ learned in [development.md](development.md).
 
 ## Testing
 
-- **A/UX 3.0 and 3.0.1.** QEMU's Quadra 800 stops at the blinking-disk icon with
-  `AUX_3_Use_in_Shoebill.zip` (3.0, `/etc/RELEASE_ID` March 9, 1992), as its Mac OS
-  predates the Quadra 800. 3.0.1 is only to be had as an install CD. Shoebill, or a 3.0.1
-  disk with a newer System, might do.
+- **A/UX 3.0.** QEMU's Quadra 800 stops at the blinking-disk icon with
+  `AUX_3_Use_in_Shoebill.zip` (3.0, `/etc/RELEASE_ID` March 9, 1992): 3.0 and its Mac OS
+  predate the Quadra 800. Shoebill, which emulates a Mac II, runs it, but has no harness
+  like `tools/aux-run.py`. (3.0.1 is tested: [development.md](development.md).)
 - **Installing from the server in A/UX.** Published packages have been installed from the
   server only by the macOS build of pkg, as A/UX has no network in QEMU.
 - **gnulib's remaining guesses** (`configure.out`, "guessing"): ungetc on arbitrary bytes,

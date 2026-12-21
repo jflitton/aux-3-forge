@@ -15,9 +15,10 @@ HOST_CFLAGS = -O1 -g -fsanitize=undefined -fno-sanitize-recover=all $(WARN) -Isr
 PYTHON = python3 -I
 TOOLS = ../tools
 
-# For tests in QEMU: a stock A/UX 3.1 disk image (never changed: tests boot a clone) and a
-# Quadra 800 ROM. Set AUX_DISK and AUX_ROM in local.mk at the top of the repository
-# (ignored by git) or on make's command line.
+# For tests in QEMU: a stock A/UX 3.1 disk image, or a 3.0.1 one from
+# tools/make-301-disk.py (never changed: tests boot a clone), and a Quadra 800 ROM. Set
+# AUX_DISK and AUX_ROM in local.mk at the top of the repository (ignored by git) or on
+# make's command line.
 -include ../local.mk
 export AUX_DISK AUX_ROM
 

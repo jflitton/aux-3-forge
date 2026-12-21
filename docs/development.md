@@ -182,6 +182,7 @@ The tools run on the system `python3` (3.9 or later) with only the standard libr
 | `tools/mame-ckpt-test.lua` | Hold a checkpoint key (1-9, 0, Q-P) into a checkpoint kernel (`CKPT=1` build) and log restarts |
 | `tools/mame-lc3.lua` | What MAME's LC III needs, loaded by `mame-snap.lua` and `mame-ckpt-test.lua` on `maclc3` / `maclc3p`: a fix for its ROM's CPU test, and the FPU switched on |
 | `tools/aux-run.py` | Boot a throwaway copy of an A/UX disk in QEMU and run a script there: pkg's and the ports' tests |
+| `tools/make-301-disk.py` | Make an A/UX 3.0.1 disk image for those tests from the 3.0.1 install CD and the 3.1 disk image |
 | `tools/pkg-build.py`, `tools/pkg-repo.py`, `tools/ed25519.py`, `tools/publish.sh` | Make a package; list and sign a server's packages; put them on a server in S3 ([pkg/docs/publishing.md](../pkg/docs/publishing.md)) |
 | `tools/pkg-publish.py` | Add packages to a server in S3: fetch what it has, check it, add them, sign, upload |
 | `tools/pkg-release.sh` | Release pkg (`make release` in `pkg/`): test, tag, package, publish, push, GitHub release |

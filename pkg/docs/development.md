@@ -28,6 +28,10 @@ it's read from `pkg/` and `ports/`:
     AUX_DISK = /path/to/AUX_3_1_1GB.dsk
     AUX_ROM = /path/to/quadra_800.BIN
 
+`make test-aux AUX_DISK=/path/to/AUX_3_0_1.dsk` runs the tests in A/UX 3.0.1 instead, on
+a disk image that `tools/make-301-disk.py` makes from the 3.0.1 install CD and the 3.1
+disk image ([the ports' development.md](../../ports/docs/development.md) says how).
+
 ## Building and testing
 
     make              build/aux/pkg for A/UX; build/host/pkg for this machine
