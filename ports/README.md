@@ -15,7 +15,7 @@ archive; netsetup is a program of our own. less and vim are next.
 | mksh | R59c | `mksh`, the MirBSD Korn shell, and its manual page: line editing with the arrow keys, tab completion, history and job control, which A/UX's `/bin/sh` lacks |
 | gcc | 2.7.2 | `gcc`, the GNU C compiler, with its preprocessor, GNU's assembler and its runtime libraries: Jim Jagielski's build for A/UX, of December 1995. C only |
 | gmake | 3.74 | `gmake`, GNU make, and its manual page: the jagubox archive's build, of June 1996. A/UX's own `make` stays `make` |
-| netsetup | 1.0 | Ours: `netsetup` sets up a network interface by DHCP or by hand, `dhcpc` gets and keeps DHCP leases, and a Commando dialog for `netsetup`. Needs pkg 0.5 |
+| netsetup | 1.0 | Sets up a network interface by DHCP or by hand, `dhcpc` gets and keeps DHCP leases |
 
 ### mksh
 
