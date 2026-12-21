@@ -63,6 +63,11 @@ SHA-256 every time), unpacking and patching (into `build/ports/NAME/`), the pack
 a copy of every file `source` names and the patches in `build/packages/source/`. A port
 with `src/` has nothing to download: `src/` is copied in its place.
 
+A file whose URL fails, or gives a file with another SHA-256, comes from the package
+server's copy instead, `distfiles/FILE` on pkg's default server (`pkg/src/defaults.h`),
+so a port still builds when the site it names goes away. `build-port.py --mirror URL`
+takes another copy, and `--mirror ''` none.
+
 A repackaged binary, such as gcc's or gmake's, has the archive's file as `source`'s first
 line, and its `build.sh` copies what the package needs from `SRC` into `STAGE`, compiling
 nothing.
@@ -77,10 +82,16 @@ direnv's `.envrc` exports `PKG_S3`) and the AWS CLI signed in to the server's bu
     make port-NAME
     python3 -I ../tools/pkg-publish.py ../.env "$PKG_S3" \
         http://auxpkg.zerobytesfree.org/ build/packages/NAME-VERSION.pkg
+    python3 -I ../tools/mirror-distfiles.py "$PKG_S3" http://auxpkg.zerobytesfree.org/ NAME
 
 `tools/pkg-publish.py` fetches the packages the server has, checks them against its
 signed list, adds the new one, signs the new list and uploads it (`-n` stops short of
-uploading). Then the source of a GPL program, into `source/NAME-VERSION/` beside it:
+uploading). `tools/mirror-distfiles.py` puts every file the port's `source` names into
+`distfiles/` on the server, for `build-port.py` to fall back to; a file already there is
+left alone if it's the same and refused if it isn't, and each new one is read back
+through the server.
+
+Then the source of a GPL program, into `source/NAME-VERSION/` beside its package:
 every file in `build/packages/source/` that its `source` names, and `aux-3-forge.tar.gz`,
 the repository's files as `git ls-files --cached --others --exclude-standard` lists
 them, under `aux-3-forge/`: the SDK, the port and the tools that built it. (Until
@@ -116,7 +127,7 @@ What the program writes is printed with control characters shown, for the test t
 | `NAME/` | One directory per port |
 | `tools/build-port.py` (at the top) | Builds a port into a package, and tests it |
 | `test/` | The SDK's test programs, `aux-test.sh`, which runs them in A/UX, and `ptyrun.c`, which types at interactive programs for ports' tests |
-| `dist/` | Downloaded source tarballs (ignored by git) |
+| `dist/` | The files ports download (ignored by git; the package server has a copy of each, in `distfiles/`) |
 
 ## How a program uses A/UX's shared C library
 

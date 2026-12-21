@@ -90,7 +90,9 @@ what the package needs out of it, compiling nothing. Like every program of their
 they hold the parts of A/UX's libc that its `ld` copies into a program.
 
 Building a port, in `ports/`: `make port-gzip` makes `build/packages/gzip-1.14-1.pkg`,
-and `make test-port-gzip` then installs it with pkg in A/UX and tests it. See
+and `make test-port-gzip` then installs it with pkg in A/UX and tests it. What a port
+downloads comes from the site its `source` file names, or, when that site fails, from
+pkg's server, which keeps a copy of every file. See
 [docs/development.md](docs/development.md).
 
 ## Layout
