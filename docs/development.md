@@ -186,7 +186,8 @@ The tools run on the system `python3` (3.9 or later) with only the standard libr
 | `tools/pkg-publish.py` | Add packages to a server in S3: fetch what it has, check it, add them, sign, upload |
 | `tools/pkg-release.sh` | Release pkg (`make release` in `pkg/`): test, tag, package, publish, push, GitHub release |
 | `tools/elf2aout.py` | pkg's link step: an ELF executable as a static A/UX COFF one (the SDK's, for programs on the shared libc, is `ports/sdk/tools/elf2aout.py`) |
-| `tools/build-port.py` | Build a port into a package, and test it in QEMU (`make port-NAME` in `ports/`) |
+| `tools/build-port.py` | Build a port into a package, and test it in QEMU (`make port-NAME` in `ports/`); a download its own site can't give comes from the server's copy |
+| `tools/mirror-distfiles.py` | Put a copy of every file the ports download on a server in S3, for `build-port.py` to fall back to |
 
 ## Testing in MAME
 

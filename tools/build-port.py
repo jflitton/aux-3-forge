@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
 """Build a port into a pkg package, and optionally test it in A/UX.
 
-  build-port.py [--test] NAME
+  build-port.py [--test] [--mirror URL] NAME
 
 Paths are under ports/, except tools/ and pkg/. From NAME/: source (the tarball's URL and
 SHA-256 on one line), any *.patch (applied in name order with patch -p1), build.sh and
 +PKG. The tarball is downloaded into dist/ once and checked against its SHA-256 every
 time. Further lines in source name more files to publish as the package's source (what a
-repackaged binary was built from): downloaded and checked the same way, not unpacked. A
-program of our own has its source in NAME/src/ instead of a source file. In
+repackaged binary was built from): downloaded and checked the same way, not unpacked.
+A file its URL can't give, or gives with another SHA-256, comes from the mirror instead:
+the --mirror URL plus the file's name. By default that's distfiles/ on pkg's default server
+(pkg/src/defaults.h), where tools/mirror-distfiles.py puts every port's downloads;
+--mirror '' fetches from the URLs alone. A program of our own has its source in NAME/src/
+instead of a source file. In
 build/ports/NAME/ it's unpacked or copied (src/), built (build/, where build.sh runs) and
 installed (stage/, laid out from /); build.sh gets SRC, STAGE and TESTDIR, with sdk/bin
 first in PATH and CONFIG_SITE set, and puts any files its test needs in TESTDIR. Then
@@ -20,7 +24,7 @@ it isn't there), the package, build/test/ptyrun (for typing at interactive progr
 TESTDIR's files in /usr/local/bin, and runs NAME/aux-test.sh, which installs the package
 with pkg. Run `make sdk` in ports/ first; its port and test-port targets do.
 """
-import hashlib, os, shutil, subprocess, sys, tarfile, urllib.request
+import hashlib, http.client, os, re, shutil, subprocess, sys, tarfile, urllib.request
 
 TOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROOT = os.path.join(TOP, 'ports')
@@ -36,17 +40,44 @@ def run(cmd, **kw):
         die('failed: %s' % ' '.join(cmd))
 
 
-def fetch(url, sha256):
+def default_mirror():
+    with open(os.path.join(PKG, 'src', 'defaults.h')) as f:
+        m = re.search(r'#define\s+DEFAULT_SERVER\s+"([^"]+)"', f.read())
+    if not m:
+        die('pkg/src/defaults.h has no DEFAULT_SERVER: give --mirror')
+    return m.group(1).rstrip('/') + '/distfiles/'
+
+
+def sha256_of(path):
+    with open(path, 'rb') as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def fetch(url, sha256, mirror):
     dist = os.path.join(ROOT, 'dist')
-    path = os.path.join(dist, os.path.basename(url))
+    name = os.path.basename(url)
+    path = os.path.join(dist, name)
     if not os.path.exists(path):
         os.makedirs(dist, exist_ok=True)
-        print('fetching %s' % url)
-        with urllib.request.urlopen(url) as r, open(path + '.part', 'wb') as f:
-            shutil.copyfileobj(r, f)
-        os.replace(path + '.part', path)
-    with open(path, 'rb') as f:
-        got = hashlib.sha256(f.read()).hexdigest()
+        for site in [url] + ([mirror.rstrip('/') + '/' + name] if mirror else []):
+            print('fetching %s' % site)
+            try:
+                with urllib.request.urlopen(site, timeout=60) as r, \
+                        open(path + '.part', 'wb') as f:
+                    shutil.copyfileobj(r, f)
+            except (OSError, ValueError, http.client.HTTPException) as e:
+                print('build-port: %s: %s' % (site, e))
+                continue
+            got = sha256_of(path + '.part')
+            if got == sha256:
+                os.replace(path + '.part', path)
+                break
+            print('build-port: %s has SHA-256 %s, not %s' % (site, got, sha256))
+        else:
+            if os.path.exists(path + '.part'):
+                os.remove(path + '.part')
+            die('%s: no site gave it' % name)
+    got = sha256_of(path)
     if got != sha256:
         die('%s has SHA-256 %s, not %s' % (path, got, sha256))
     return path
@@ -62,12 +93,18 @@ def meta(path):
 
 
 def main():
-    args = sys.argv[1:]
-    test = args[:1] == ['--test']
-    if test:
-        args = args[1:]
+    args, test, mirror = sys.argv[1:], False, None
+    while args[:1] in (['--test'], ['--mirror']):
+        if args[0] == '--test':
+            test, args = True, args[1:]
+        elif len(args) > 1:
+            mirror, args = args[1], args[2:]
+        else:
+            args = []
     if len(args) != 1:
         sys.exit(__doc__.strip().split('\n\n')[1])
+    if mirror is None:
+        mirror = default_mirror()
     name = args[0]
     port = os.path.join(ROOT, name)
     if '/' in name or not os.path.isfile(os.path.join(port, '+PKG')):
@@ -79,7 +116,7 @@ def main():
                  if line.strip()]
         if not lines or any(len(line) != 2 for line in lines):
             die('%s/source: each line is a URL and a SHA-256' % name)
-        tarball, *more = [fetch(url, sha256) for url, sha256 in lines]
+        tarball, *more = [fetch(url, sha256, mirror) for url, sha256 in lines]
     elif not os.path.isdir(os.path.join(port, 'src')):
         die('port %s has neither a source file nor a src directory' % name)
     patches = sorted(f for f in os.listdir(port) if f.endswith('.patch'))
