@@ -25,7 +25,14 @@ reads too:
     make test-aux         the test programs, in A/UX 3.1 booted in QEMU (about 20 s)
     make port-NAME        NAME/'s package, in build/packages/
     make test-port-NAME   that, then installed with pkg and tested in A/UX
+    make test-toolchain   the gcc, gmake and gzip packages, installed with pkg in A/UX,
+                          building gzip 1.3.5 there from its source (about 70 s)
     make clean            all of build/; the downloads in dist/ are kept
+
+`make test-toolchain` builds the three packages here, fetches what `test/source` names
+(`tools/build-port.py --fetch test`, with the same fallback to the server's copy), and
+runs `test/toolchain.sh` in A/UX: configure under A/UX's `ksh` with `CC=gcc`, `gmake`,
+checks on the gzip it built against the gzip package, `gmake install`, and `pkg remove`.
 
 ## Building other software with the SDK
 
@@ -126,7 +133,7 @@ What the program writes is printed with control characters shown, for the test t
 | `sdk/tools/` | `elf2aout.py` (ELF to A/UX COFF, from pkg's `tools/elf2aout.py`), `shlib-table.py` (writes `libc1_s.ld`) |
 | `NAME/` | One directory per port |
 | `tools/build-port.py` (at the top) | Builds a port into a package, and tests it |
-| `test/` | The SDK's test programs, `aux-test.sh`, which runs them in A/UX, and `ptyrun.c`, which types at interactive programs for ports' tests |
+| `test/` | The SDK's test programs, `aux-test.sh`, which runs them in A/UX, and `ptyrun.c`, which types at interactive programs for ports' tests; `toolchain.sh` and `source`, for `make test-toolchain` |
 | `dist/` | The files ports download (ignored by git; the package server has a copy of each, in `distfiles/`) |
 
 ## How a program uses A/UX's shared C library

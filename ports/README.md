@@ -39,6 +39,11 @@ It links programs with A/UX's own `/bin/ld`, startup files and libc, and with
 `libUTIL.a`, which adds what A/UX's libc lacks (`strerror`, `memmove`, `strdup`,
 `snprintf`, `strtoul`...). `__STDC__` is 2 unless you give `-ansi`.
 
+With gmake, it builds programs from their source in A/UX: `make test-toolchain`, in
+`ports/`, installs gcc, gmake and gzip with pkg and builds, checks and installs gzip 1.3.5
+with them. A configure script that A/UX's `/bin/sh` can't run may run
+under its `ksh` (`CONFIG_SHELL=/bin/ksh ksh ./configure CC=gcc`).
+
 Not in the package: C++ and Objective-C, and the startup files that `-p` and `-pg`
 (profiling) and `-smac` (Mac Toolbox programs) need. Its source is on pkg's server beside
 it: GCC 2.7.2's and binutils 2.8.1's, and the archive's tarball, which has its A/UX diffs.
@@ -103,7 +108,7 @@ In `ports/`:
 |---|---|
 | `sdk/` | The headers, libaux, the startup code, the linker scripts with the shared library's addresses, `aux-cc` and the tools that make an A/UX program |
 | `NAME/` | One per program (`gzip/`, `mksh/`, `gcc/`, `gmake/`, `netsetup/`): where its source or binary comes from, with its SHA-256; any patches; how it's built and tested; its `+PKG` |
-| `test/` | Programs that test the SDK in A/UX |
+| `test/` | Programs that test the SDK in A/UX, and `toolchain.sh`, in which the gcc, gmake and gzip packages build gzip 1.3.5 in A/UX (`make test-toolchain`) |
 | `docs/` | [development.md](docs/development.md), [todo.md](docs/todo.md), [prior-art.md](docs/prior-art.md) |
 
 [`tools/build-port.py`](../tools/build-port.py), at the top of the repository, builds a

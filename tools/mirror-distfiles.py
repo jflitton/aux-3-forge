@@ -4,10 +4,10 @@ tools/build-port.py to fall back to when a file's own site doesn't give it.
 
   mirror-distfiles.py s3://BUCKET[/DIR] http://SERVER[/DIR]/ [NAME...]
 
-For each port named (by default, every port with a source file), each file its source
-names goes to distfiles/ under DIR, from ports/dist/, where build-port.py downloaded it,
-once it matches the SHA-256 the port gives. distfiles/ is flat, as ports/dist/ is: a file
-two ports name goes up once.
+For each port named (by default, every folder in ports/ with a source file, test/ among
+them), each file its source names goes to distfiles/ under DIR, from ports/dist/, where
+build-port.py downloaded it, once it matches the SHA-256 the port gives. distfiles/ is
+flat, as ports/dist/ is: a file two ports name goes up once.
 
 A file never changes once it's up: one already there is left alone if it's the same and
 refused if it isn't. New ones go up to be cached for a year, and each is fetched back
@@ -49,7 +49,8 @@ def wanted(names):
                 die('two ports name %s with different SHA-256s' % f)
             path = os.path.join(PORTS, 'dist', f)
             if not os.path.isfile(path):
-                die('ports/dist/%s isn\'t there: make port-%s first' % (f, name))
+                die('ports/dist/%s isn\'t there: tools/build-port.py --fetch %s gets it'
+                    % (f, name))
             with open(path, 'rb') as fh:
                 if hashlib.sha256(fh.read()).hexdigest() != sha256:
                     die('ports/dist/%s isn\'t the file %s/source names' % (f, name))

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build a port into a pkg package, and optionally test it in A/UX.
 
-  build-port.py [--test] [--mirror URL] NAME
+  build-port.py [--test | --fetch] [--mirror URL] NAME
 
 Paths are under ports/, except tools/ and pkg/. From NAME/: source (the tarball's URL and
 SHA-256 on one line), any *.patch (applied in name order with patch -p1), build.sh and
@@ -23,6 +23,9 @@ build/packages/source/ every file source names and the patches (for a tarball).
 it isn't there), the package, build/test/ptyrun (for typing at interactive programs) and
 TESTDIR's files in /usr/local/bin, and runs NAME/aux-test.sh, which installs the package
 with pkg. Run `make sdk` in ports/ first; its port and test-port targets do.
+
+--fetch only downloads what NAME/source names into dist/, as above, and stops; NAME needs
+no +PKG (test/source names what make test-toolchain builds in A/UX).
 """
 import hashlib, http.client, os, re, shutil, subprocess, sys, tarfile, urllib.request
 
@@ -92,31 +95,43 @@ def meta(path):
     return keys
 
 
+def downloads(name, mirror):
+    """Fetch what NAME/source names; its paths in dist/, in order."""
+    lines = [line.split() for line in open(os.path.join(ROOT, name, 'source'))
+             if line.strip()]
+    if not lines or any(len(line) != 2 for line in lines):
+        die('%s/source: each line is a URL and a SHA-256' % name)
+    return [fetch(url, sha256, mirror) for url, sha256 in lines]
+
+
 def main():
-    args, test, mirror = sys.argv[1:], False, None
-    while args[:1] in (['--test'], ['--mirror']):
+    args, test, only_fetch, mirror = sys.argv[1:], False, False, None
+    while args[:1] in (['--test'], ['--fetch'], ['--mirror']):
         if args[0] == '--test':
             test, args = True, args[1:]
+        elif args[0] == '--fetch':
+            only_fetch, args = True, args[1:]
         elif len(args) > 1:
             mirror, args = args[1], args[2:]
         else:
             args = []
-    if len(args) != 1:
+    if len(args) != 1 or (test and only_fetch):
         sys.exit(__doc__.strip().split('\n\n')[1])
     if mirror is None:
         mirror = default_mirror()
     name = args[0]
     port = os.path.join(ROOT, name)
+    if only_fetch:
+        if '/' in name or not os.path.isfile(os.path.join(port, 'source')):
+            die('no %s/source in ports/' % name)
+        downloads(name, mirror)
+        return
     if '/' in name or not os.path.isfile(os.path.join(port, '+PKG')):
         die('no port %s (a folder in ports/ with a +PKG)' % name)
     pkg = meta(os.path.join(port, '+PKG'))
     tarball, more = None, []
     if os.path.exists(os.path.join(port, 'source')):
-        lines = [line.split() for line in open(os.path.join(port, 'source'))
-                 if line.strip()]
-        if not lines or any(len(line) != 2 for line in lines):
-            die('%s/source: each line is a URL and a SHA-256' % name)
-        tarball, *more = [fetch(url, sha256, mirror) for url, sha256 in lines]
+        tarball, *more = downloads(name, mirror)
     elif not os.path.isdir(os.path.join(port, 'src')):
         die('port %s has neither a source file nor a src directory' % name)
     patches = sorted(f for f in os.listdir(port) if f.endswith('.patch'))
