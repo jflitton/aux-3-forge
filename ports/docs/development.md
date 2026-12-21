@@ -57,8 +57,9 @@ cross-compiling.
 `aux-cc` compiles with `-m68020 -m68881` against `sdk/include` (then gcc's own headers,
 for `stddef.h`, `stdarg.h` and the like). It links with `sdk/lib/aux.ld`,
 `build/sdk/crt/crt0.o` first and `build/sdk/libaux.a` and `-lgcc` last, and writes the
-result as COFF with `sdk/tools/elf2aout.py`. With `AUX_CC_KEEP_ELF=1` it keeps the ELF,
-which has the symbols, as `OUT.elf`.
+result as COFF with `sdk/tools/elf2aout.py`. `-ltermcap` is `build/sdk/libtermcap.a`,
+which has termcap's six functions and reads A/UX's `/etc/termcap`. With
+`AUX_CC_KEEP_ELF=1` it keeps the ELF, which has the symbols, as `OUT.elf`.
 
 To find a crash: A/UX's `adb` reads a core file. `echo '$r' | adb PROGRAM core` shows
 the registers and the faulting instruction, and `m68k-elf-nm -n OUT.elf` the function
@@ -130,7 +131,13 @@ port's test) runs it on one of A/UX's pseudo-terminals and types at it:
 
 Each argument before `--` is typed once the program has been quiet for half a second;
 `\e`, `\r`, `\n`, `\t` and `^X` (control-X) stand for what they say, and `\^` for `^`.
-What the program writes is printed with control characters shown, for the test to grep.
+What the program writes is printed with control characters shown, for the test to grep:
+a line's end is `^M` and the end of the line, and the NULs that pad for the terminal's
+speed (`^@`, from a termcap entry such as `mac2cs`'s) can fall in the middle of a word.
+Have the program quit by itself, with its own key as the last argument: one still running
+when `ptyrun` closes its terminal can have the next `ptyrun`'s program killed by a hangup
+(status 129). `type` is one of A/UX's `sh`'s own commands, so a function can't have that
+name.
 
 ## Layout
 
@@ -138,6 +145,7 @@ What the program writes is printed with control characters shown, for the test t
 |---|---|
 | `sdk/include/` | Headers describing A/UX's libc, for what the shared library and libaux have |
 | `sdk/libaux/` | libaux: what A/UX's libc has outside the shared library, and what it lacks |
+| `sdk/libtermcap/` | The termcap library, which a program links with `-ltermcap` |
 | `sdk/crt/crt0.S` | Program entry |
 | `sdk/lib/aux.ld` | The executable's layout; `libc1_s.ld`, the shared library's addresses |
 | `sdk/bin/` | `aux-cc`, and the tools under the names `./configure --host=m68k-apple-aux3.1` looks for |
@@ -185,6 +193,15 @@ Found from A/UX 3.1's own programs, `/lib/libc_s.a`, `/lib/crt1.o` and
   process group, so even A/UX's own System V programs that a port runs stop on
   control-Z. A new terminal, pseudo-terminals at least, has no suspend key until `stty
   susp '^Z'`.
+- **termcap.** `/etc/termcap`, the same file in 3.1 and 3.0.1, describes the terminals:
+  `mac2` is the console and `mac2cs` a CommandShell window, which is a `vt100` by its `tc`
+  capability. `mac2cs` and `vt100` ask for padding, which goes out as NULs.
+- **A child's status.** `waitpid` extends a status's 16 bits by their sign, so an exit
+  status over 127 makes the whole number negative. libaux's `system` and `pclose`
+  return the 16 bits alone, as a caller may take a negative number for an error.
+- **Manual pages.** A/UX's `man` looks only in `/usr/catman`, for formatted pages. A
+  port's, in `/usr/local/man`, are for `nroff -man`. Its pager is `$PAGER`, after `ul`,
+  which turns underlining into the terminal's own codes.
 - **Startup**, in A/UX's `crt1.o`: save the stack limit from d0, set `environ`, call
   `initfpu`, the `.init` sections and `__compatmode` (the first is empty; the last is
   empty in libc, `setposix` in libposix and `setbsd` in libbsd), then `main`, then `exit`,

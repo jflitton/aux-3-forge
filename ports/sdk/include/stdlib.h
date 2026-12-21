@@ -39,6 +39,7 @@ long strtol(const char *s, char **end, int base);
 long long strtoll(const char *s, char **end, int base);
 unsigned long strtoul(const char *s, char **end, int base);
 unsigned long long strtoull(const char *s, char **end, int base);
+int system(const char *command);
 int unsetenv(const char *name);
 size_t wcstombs(char *s, const wchar_t *wcs, size_t n);
 int wctomb(char *s, wchar_t wc);

@@ -5,6 +5,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <langinfo.h>
 #include <limits.h>
 #include <pwd.h>
 #include <setjmp.h>
@@ -15,6 +16,8 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/time.h>
+#include <sys/wait.h>
+#include <termcap.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -58,6 +61,124 @@ fp2_kept(void)
 		clobber_and_jump();
 	__asm__ volatile ("fmove.x %%fp2, %0" : "=f"(after));
 	return after == 2.5;
+}
+
+/* tputs's output, which put collects */
+static char sent[256];
+static int nsent;
+
+static int
+put(int c)
+{
+	if (nsent < (int)sizeof sent)
+		sent[nsent++] = c;
+	return c;
+}
+
+static int
+goes(const char *cm, int col, int line, const char *want)
+{
+	return !strcmp(tgoto(cm, col, line), want);
+}
+
+static void
+processes(void)
+{
+	char line[80], name[] = "/tmp/sdkXXXXXX";
+	struct sigaction sa, now;
+	FILE *f, *g;
+	int status;
+
+	check(system(NULL) != 0, "system(NULL): there's a shell");
+	status = system("exit 3");
+	check(WIFEXITED(status) && WEXITSTATUS(status) == 3, "system: exit status");
+	status = system("exit 200");
+	check(status > 0 && WEXITSTATUS(status) == 200, "  one over 127 isn't negative");
+	memset(&sa, 0, sizeof sa);
+	sa.sa_handler = handler;
+	sigaction(SIGINT, &sa, NULL);
+	caught = 0;
+	status = system("kill -9 $$");
+	check(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL,
+	      "  a command that a signal ended");
+	status = system("kill -2 $$; exit 0");
+	check(status != 0, "  an interrupt reaches the command");
+	status = system("kill -2 $PPID");
+	sigaction(SIGINT, NULL, &now);
+	check(caught == 0 && now.sa_handler == handler,
+	      "  an interrupt is ignored meanwhile, and handled again after");
+	signal(SIGINT, SIG_DFL);
+
+	f = popen("echo one; echo two; exit 4", "r");
+	check(f && fgets(line, sizeof line, f) && !strcmp(line, "one\n") &&
+	      fgets(line, sizeof line, f) && !strcmp(line, "two\n") &&
+	      !fgets(line, sizeof line, f), "popen: reads a command's output");
+	status = pclose(f);
+	check(WIFEXITED(status) && WEXITSTATUS(status) == 4, "pclose: exit status");
+	close(mkstemp(name));
+	sprintf(line, "sort >%s", name);
+	f = popen(line, "w");
+	g = popen("cat >/dev/null", "w");
+	check(f && g && fputs("b\na\n", f) >= 0 && pclose(f) == 0,
+	      "popen: writes to a command, with another open");
+	pclose(g);
+	f = fopen(name, "r");
+	check(f && fgets(line, sizeof line, f) && !strcmp(line, "a\n"), "  which read it");
+	if (f)
+		fclose(f);
+	remove(name);
+	errno = 0;
+	check(pclose(stdin) == -1 && errno == ECHILD, "pclose of a stream popen didn't open");
+}
+
+static void
+terminal(void)
+{
+	char buf[1024], area[1024], *p = area, *s;
+
+	unsetenv("TERMCAP");
+	check(tgetent(buf, "no such terminal") == 0, "tgetent: 0 for an unknown terminal");
+	check(tgetent(buf, "mac2cs") == 1 && !strncmp(buf, "m3|mac2cs", 9),
+	      "tgetent finds mac2cs in /etc/termcap");
+	check(tgetflag("km") && !tgetflag("hc"), "  tgetflag");
+	check(tgetnum("co") == 80 && tgetnum("li") == 24 && tgetnum("sg") == -1,
+	      "  tgetnum, from vt100, which it names with tc");
+	s = tgetstr("ku", &p);
+	check(s == area && !strcmp(s, "\033OA") && p == area + 4, "  tgetstr");
+	check(tgetstr("zz", &p) == NULL, "  tgetstr of what it hasn't got");
+	check((s = tgetstr("cm", &p)) && goes(s, 4, 9, "5\033[10;5H"), "  tgoto with its cm");
+	ospeed = 0;
+	nsent = 0;
+	tputs(tgetstr("cl", &p), 1, put);
+	check(nsent == 8 && !memcmp(sent, "\033[;H\033[2J", 8), "  tputs leaves out the padding");
+
+	setenv("TERMCAP", "xx|mine|my own:am:co#0120:k1=^A\\072\\E\\\\\\0:li@:tc=vt100:", 1);
+	check(tgetent(buf, "mine") == 1 && tgetflag("am") && tgetnum("co") == 80,
+	      "tgetent takes an entry from TERMCAP");
+	check((s = tgetstr("k1", NULL)) && !strcmp(s, "\001:\033\\\200"), "  its escapes");
+	check(tgetnum("li") == -1 && tgetstr("ce", &p) != NULL,
+	      "  li@ hides vt100's lines, but not the rest");
+	check(tgetent(NULL, "vt100") == 1 && tgetnum("li") == 24,
+	      "  and other terminals still come from the file");
+	setenv("TERMCAP", "/no/such/file", 1);
+	check(tgetent(buf, "vt100") == -1, "tgetent: -1 if the file can't be read");
+	unsetenv("TERMCAP");
+
+	check(goes("%r%d,%2,%%", 7, 3, "7,03,%") && goes("%3%3", 7, 123, "123007"), "tgoto: %r %d %2 %3 %%");
+	check(goes("%+ %+ ", 1, 2, "\"!") && goes("%i%.%.", 64, 65, "BA"), "tgoto: %+ %i %.");
+	UP = "U";
+	BC = NULL;
+	check(goes("%.%.", 10, 4, "\005\013U\b"), "  avoiding control-D and newline");
+	check(goes("%q", 1, 1, "OOPS"), "  OOPS for what it doesn't know");
+
+	ospeed = 13;	/* B9600 */
+	PC = '*';
+	nsent = 0;
+	tputs("5x", 1, put);
+	check(nsent == 6 && !memcmp(sent, "x*****", 6), "tputs pads for the speed");
+	nsent = 0;
+	tputs("2.5*x", 4, put);
+	check(nsent == 11, "  and for the lines affected");
 }
 
 int
@@ -197,5 +318,8 @@ main(void)
 	fd = open("/dev/null", O_RDONLY);
 	check(tcgetpgrp(fd) == -1, "tcgetpgrp of a file that isn't a terminal");
 	close(fd);
+	check(!strcmp(nl_langinfo(CODESET), "US-ASCII"), "nl_langinfo: the C locale's codeset");
+	processes();
+	terminal();
 	return failures;
 }
