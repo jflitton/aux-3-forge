@@ -9,9 +9,10 @@ included.
 - **Add software.** [pkg](pkg/README.md) is a package manager that runs in A/UX: it
   installs, upgrades and removes software over the network, checking every download
   against a signed list.
-- **Software to add.** [The ports](ports/README.md) are programs built for A/UX and
-  packaged for pkg (so far gzip, the mksh shell and netsetup), with the kit that
-  cross-compiles them on a modern Mac.
+- **Software to add.** [The ports](ports/README.md) are programs packaged for pkg (so
+  far gzip, the mksh shell, the GCC C compiler, GNU make and netsetup): some
+  cross-compiled on a modern Mac with the kit that's there too, some 1990s builds from
+  the A/UX archives, repackaged.
 
 ## Making a disk
 

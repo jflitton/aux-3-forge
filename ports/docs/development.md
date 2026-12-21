@@ -63,6 +63,10 @@ SHA-256 every time), unpacking and patching (into `build/ports/NAME/`), the pack
 a copy of every file `source` names and the patches in `build/packages/source/`. A port
 with `src/` has nothing to download: `src/` is copied in its place.
 
+A repackaged binary, such as gcc's or gmake's, has the archive's file as `source`'s first
+line, and its `build.sh` copies what the package needs from `SRC` into `STAGE`, compiling
+nothing.
+
 ## Publishing a port
 
 To pkg's own server (`pkg/docs/publishing.md` has the general steps), with the signing
@@ -76,12 +80,13 @@ direnv's `.envrc` exports `PKG_S3`) and the AWS CLI signed in to the server's bu
 
 `tools/pkg-publish.py` fetches the packages the server has, checks them against its
 signed list, adds the new one, signs the new list and uploads it (`-n` stops short of
-uploading). Then the source of a GPL program, into `source/NAME-VERSION/` beside it: the
-upstream tarball, and `aux-3-forge.tar.gz`, the repository's files as `git ls-files
---cached --others --exclude-standard` lists them, under `aux-3-forge/`: the SDK, the port
-and the tools that built it. (Until 2026-11-06 this was `aux-3-ports.tar.gz`, of the
-ports' own repository.) Like packages, these never change once they're up; upload them
-with `--cache-control "public, max-age=31536000, immutable"`.
+uploading). Then the source of a GPL program, into `source/NAME-VERSION/` beside it:
+every file in `build/packages/source/` that its `source` names, and `aux-3-forge.tar.gz`,
+the repository's files as `git ls-files --cached --others --exclude-standard` lists
+them, under `aux-3-forge/`: the SDK, the port and the tools that built it. (Until
+2026-11-06 this was `aux-3-ports.tar.gz`, of the ports' own repository.) Like packages,
+these never change once they're up; upload them with
+`--cache-control "public, max-age=31536000, immutable"`.
 
 ## Test scripts
 
