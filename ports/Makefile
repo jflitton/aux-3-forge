@@ -5,6 +5,8 @@
 #   make test-aux         the test programs, in A/UX in QEMU
 #   make port-NAME        NAME/'s package, in build/packages/
 #   make test-port-NAME   that, then installed with pkg and tested in A/UX
+#   make test-toolchain   the gcc, gmake and gzip packages, installed with pkg in A/UX,
+#                         building gzip 1.3.5 there from its source
 #   make clean            all of build/ (downloads in dist/ are kept)
 
 CC = m68k-elf-gcc
@@ -63,10 +65,20 @@ port-%: sdk
 test-port-%: sdk $(PTYRUN)
 	$(PYTHON) $(TOOLS)/build-port.py --test $*
 
+# The packages as this repository builds them, and what test/source names.
+pkg_version = $(shell sed -n 's/^version //p' $(1)/+PKG)
+TOOLCHAIN = $(foreach p,gcc gmake gzip,build/packages/$(p)-$(call pkg_version,$(p)).pkg) \
+	dist/gzip_1.3.5.orig.tar.gz
+
+test-toolchain: port-gcc port-gmake port-gzip
+	$(MAKE) -C ../pkg build/aux/pkg
+	$(PYTHON) $(TOOLS)/build-port.py --fetch test
+	$(PYTHON) $(TOOLS)/aux-run.py -t 600 test/toolchain.sh ../pkg/build/aux/pkg $(TOOLCHAIN)
+
 clean:
 	rm -rf build
 
-.PHONY: all sdk test-aux clean port-% test-port-%
+.PHONY: all sdk test-aux test-toolchain clean port-% test-port-%
 .SECONDARY:
 
 -include $(shell find build -name '*.d' 2>/dev/null)
