@@ -1,84 +1,86 @@
 # aux-3-forge
 
-More Macs and more software for A/UX 3, Apple's Unix for 68k Macs. No Apple software is
-included.
+A/UX was Apple's Unix for 68k Macs, but it only supported a few models. This project gets
+A/UX 3.1 running on more Macs, and makes it easier to get online and install software.
 
-- **Make a disk.** One command, `make-disk.sh`, makes a patched copy of an A/UX 3.1 disk
-  image with the patches you pick: add support for previously unsupported macs,
-  networking over ZuluSCSI/BlueSCSI Wi-Fi, and more. Your original image remains intact.
-- **Add software.** [pkg](pkg/README.md) is a package manager that runs in A/UX: it
-  installs, upgrades and removes software over the network, checking every download
-  against a signed list.
-- **Software to add.** [The ports](ports/README.md) are programs packaged for pkg (so
-  far gzip, the mksh shell, less, the GCC C compiler, GNU make and netsetup): some
-  cross-compiled on a modern Mac with the kit that's there too, some 1990s builds from
-  the A/UX archives, repackaged.
+There are three parts:
+
+- `make-disk.sh` patches an A/UX 3.1 disk image to add support for more Macs, Wi-Fi
+  networking through a BlueSCSI or ZuluSCSI, and a few other things.
+- [pkg](pkg/README.md) is a package manager that runs in A/UX.
+- [ports](ports/README.md) has the software you can install with pkg. So far that's gzip,
+  less, mksh, GCC (C only), GNU make and a network setup tool.
+
+You'll need your own copy of A/UX. There's no Apple software in this repo.
 
 ## Making a disk
 
-Pick the patches you want:
-
-| Patch | Option | What it does | A/UX | Macs |
-|---|---|---|---|---|
-| [Quadra 605](patches/q605/README.md) | `--enabler` with System Enabler 065 | Runs A/UX on the Quadra 605, and in theory the LC/Performa 475 | 3.1 | Quadra 605, LC 475 and Performa 475/476 with a full 68040 |
-| [LC III](patches/lc3/README.md) | `--enabler` with System Enabler 003 | Runs A/UX on the LC III and LC III+ | 3.1 | LC III, LC III+, Performa 450/460/466/467 with an FPU; tested on an LC III at 33 MHz |
-| [LC 520, LC 550, Color Classic II](patches/lc520/README.md) | `--enabler` with System Enabler 403 | **Untested:** should run A/UX on the LC 520, LC 550 and Color Classic II, but no one has tried it yet | 3.1 | LC 520, LC 550, Color Classic II, Performa 275/520/550/560 with an FPU; all untested |
-| [DaynaPORT](patches/daynaport/README.md) | `--daynaport` | Networking over a BlueSCSI's or ZuluSCSI's Wi-Fi | 3.1 | Tested on the Quadra 605 and LC III |
-| [Date](patches/date/README.md) | `--date` | `date` works with years after 1999 | 3.1 | Any |
-| [pkg](patches/pkg/README.md) | `--pkg` | A package manager: installs software from package files or over the network | 3.1 | Any |
-
-For a Mac that A/UX 3.1 doesn't know, give `--enabler` the System Enabler that Mac needs
-for System 7.1, as you downloaded it: the enabler picks the patch for your Mac, and goes on
-the disk too. A disk is for one of these Macs.
-
-### Requirements
+`make-disk.sh` copies your disk image and patches the copy, so your original isn't
+modified. You'll need:
 
 - macOS or Linux, with Python 3.9 or later.
-- hfsutils and unar, for `--enabler` (`brew install hfsutils unar` on macOS).
-- An A/UX 3.1 disk image. Tested with `AUX_3_1_1GB_Use_In_Shoebill.zip`, widely archived
-  online; pass the zip or the `.dsk` inside it. (`AUX_3_Use_in_Shoebill.zip` is A/UX 3.0,
-  which won't work.)
-- Whatever your patches need (see their pages).
+- An A/UX 3.1 disk image. Start with `AUX_3_1_1GB_Use_In_Shoebill.zip`, which is the one
+  used for testing and is easy to find online. You don't have to unzip it. Don't use
+  `AUX_3_Use_in_Shoebill.zip`, which is A/UX 3.0 and won't work.
+- If you're using `--enabler`, hfsutils and unar (`brew install hfsutils unar` on macOS).
 
-### Usage
-
-    ./make-disk.sh AUX-IMAGE NEW-DISK PATCHES... [--ip ADDRESS ...]
-
-A Quadra 605 disk with every patch, and an LC III disk:
+To make a disk for a Quadra 605 with all the patches:
 
     ./make-disk.sh AUX_3_1_1GB_Use_In_Shoebill.zip HD0_AUX.hda \
-        --enabler System_Enabler_065_12-sea.bin --daynaport --date --pkg --ip 192.168.1.50
-    ./make-disk.sh AUX_3_1_1GB_Use_In_Shoebill.zip HD0_AUX.hda \
-        --enabler System_Enabler_003_1.1.sea.bin --date
+        --enabler System_Enabler_065_12-sea.bin --daynaport --date --pkg
 
-`--help` lists every option. If a step fails, the partial disk is removed and the log is
-left in `NEW-DISK.log`; each patch's page covers its own problems.
+Networking uses DHCP unless you set an address with `--ip`. Run `./make-disk.sh --help` to
+see all the options. If something goes wrong, the script deletes the unfinished image and
+saves a log next to it, in this case `HD0_AUX.hda.log`.
 
-### Running A/UX
+### Adding support for your Mac
 
-The disk boots Mac OS 7.1, then A/UX Startup launches A/UX, logged in as `root` with no
-password. CommandShell, in the Apple menu, is the shell. Shut down with **Special → Shut
-Down**: a power cut can damage the A/UX file system.
+If A/UX doesn't support your Mac, download the System Enabler that Mac needs for System 7.1
+and pass it to `--enabler`. The script uses it to choose the right patch.
 
-## Adding software
+| Mac | Enabler | Status |
+|---|---|---|
+| [Quadra 605, LC 475, Performa 475/476](patches/q605/README.md) | 065 | Works on the Quadra 605 and should work on the others. You'll need to replace the stock 68LC040 with a full 68040, because A/UX requires an FPU. |
+| [LC III, LC III+, Performa 450/460/466/467](patches/lc3/README.md) | 003 (version 1.1) | Works on an LC III at 33 MHz. Requires an FPU. |
+| [LC 520, LC 550, Color Classic II, Performa 275/520/550/560](patches/lc520/README.md) | 403 | Nobody has tried this yet. If you do, please open an issue and say how it went. Requires an FPU. |
 
-A disk made with `--pkg` has pkg. Over the network it needs `--daynaport` too, or another
-network card A/UX can use. In CommandShell, as root:
+A disk can only have one of these patches, so make a separate disk for each row you need.
 
-    pkg update                    get the list of packages
-    pkg list -a                   see what's there
-    pkg install mksh              install one
-    pkg upgrade                   bring everything up to date, pkg included
+### Other patches
 
-[pkg's page](pkg/README.md) has the rest, including how to make packages of your own, and
-[the ports' page](ports/README.md) says what's in each package.
+| Option | What it does |
+|---|---|
+| [`--daynaport`](patches/daynaport/README.md) | Adds networking over Wi-Fi with a BlueSCSI or ZuluSCSI. Tested on the Quadra 605 and LC III. |
+| [`--date`](patches/date/README.md) | Fixes the `date` command for years after 1999. |
+| [`--pkg`](patches/pkg/README.md) | Installs pkg. |
 
-## For developers
+### Starting A/UX
 
-The patches are at the top (`make-disk.sh`, `patches/`, and `modules/` for code the Mac
-patches share), pkg is in `pkg/`, and the ports and the kit that builds them are in
-`ports/`. [docs/development.md](docs/development.md) starts with how the parts fit
-together.
+Copy the new image to the SD card in your BlueSCSI or ZuluSCSI and start the Mac from it.
+It boots into System 7.1 first, then launches A/UX and logs you in as `root`. There's no
+root password, so set one with `passwd` before you put the Mac on a shared network.
+
+To get a shell, choose CommandShell from the Apple menu. When you're finished, use
+**Special → Shut Down**. Cutting the power can damage the A/UX file system.
+
+## Installing software
+
+If you made your disk with `--pkg`, you can install software over the network. You'll need
+either `--daynaport` or a network card that A/UX supports. Open CommandShell as root and
+run:
+
+    pkg update            # get the latest package list
+    pkg list -a           # see what's available
+    pkg install mksh      # install something
+    pkg upgrade           # upgrade everything, including pkg
+
+The [pkg README](pkg/README.md) explains how to add pkg to an existing A/UX system, install
+packages without a network, and make your own packages.
+
+## Development
+
+See [docs/development.md](docs/development.md) for how the repo is organized and how to
+build and test it.
 
 ## License
 

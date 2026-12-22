@@ -1,62 +1,78 @@
 # LC 520, LC 550 and Color Classic II
 
-`--enabler System_Enabler_403_1.0.2.sea.bin` · A/UX 3.1 · LC 520, LC 550, Color Classic II
-(and the Performa 275, 520, 550 and 560) with an FPU; **untested**
+This patch should get A/UX 3.1 running on the LC 520, LC 550 and Color Classic II, and on the
+Performa versions of them: the Performa 275, 520, 550 and 560. **Nobody has tried it yet**,
+either on a real Mac or in an emulator. If you do, please open an issue and say how far it
+got.
 
-Runs A/UX 3.1 on the Macs built on Apple's Sonora chip with the Cuda system controller:
-the LC 520 and Performa 520, the LC 550 and Performa 550 and 560, and the Color Classic II
-and Performa 275. A/UX knows their hardware (a 68030, a 5380 SCSI chip, built-in video with
-its own video memory) from the Mac IIvx, but not the Macs themselves, and stops with
-"unsupported motherboard type".
+These Macs are built on Apple's Sonora chip with the Cuda system controller. A/UX already
+supports similar hardware in the Mac IIvx, including the 68030 processor, the 5380 SCSI chip
+and built-in video with its own memory. It just doesn't recognize these models, so it stops
+with "unsupported motherboard type".
 
-**Nobody has run this yet,** on a real Mac or in an emulator. It puts together two pieces
-that work: the LC III patch's support for the Sonora chip, and the Quadra 605 patch's
-support for the Cuda controller (keyboard, mouse, clock, power). If you try it, please
-open an issue saying how far it got.
+The patch combines two parts that already work on other Macs. Its support for the Sonora
+chip comes from the [LC III patch](../lc3/README.md), and its support for Cuda, which handles
+the keyboard, mouse, clock and power, comes from the [Quadra 605 patch](../q605/README.md).
 
-It adds System Enabler 403 to the disk's Mac OS, sends these Macs down the kernel's IIvx
-path, talks to their Cuda, sizes their memory safely, sets up their sound hardware, and
-lets System 7.1 accept them. Other Macs don't need it. A disk is for one group of Macs: a
-disk with this patch is only for these, since it reuses space in the kernel that the
-Quadras with Orwell and djMEMC memory controllers need, and A/UX's Egret code, which the
-LC III and other Egret Macs need.
+## What you need
 
-## You need
+- A floating-point unit (FPU), which A/UX requires. These Macs have a socket for a 68882,
+  and it's often empty.
+- At least 8 MB of memory, and preferably 16 MB or more, which A/UX's Find File service
+  needs. These Macs have 4 MB on the logic board and one 72-pin SIMM slot, and can take up
+  to 36 MB in all.
+- System Enabler 403. We've only looked at version 1.0.2. The file is usually called
+  `System_Enabler_403_1.0.2.sea.bin` and is widely archived online. Leave it as you
+  downloaded it, because `make-disk.sh` unpacks it for you.
+- hfsutils and unar (`brew install hfsutils unar` on macOS).
 
-- **An FPU.** These Macs have a socket for a 68882 floating-point unit, often empty, and
-  A/UX requires one.
-- **At least 8 MB of memory,** and 16 MB or more to keep A/UX's Find File daemon happy.
-  These Macs have 4 MB on the logic board and one 72-pin SIMM slot, up to 36 MB in all.
-- **System Enabler 403**, version 1.0.2 is the one looked at, usually
-  `System_Enabler_403_1.0.2.sea.bin` (widely archived online), as downloaded. Give it to
-  `make-disk.sh` with `--enabler`, which picks this patch for it.
-- hfsutils and unar (on a Mac, `brew install hfsutils unar`).
+## Making the disk
+
+Pass the enabler to `make-disk.sh`, which uses it to choose this patch:
+
+    ./make-disk.sh AUX_3_1_1GB_Use_In_Shoebill.zip HD0_AUX.hda \
+        --enabler System_Enabler_403_1.0.2.sea.bin
+
+The [main README](../../README.md#starting-aux) explains how to start A/UX from the new
+disk.
+
+Only use the disk in the Macs listed on this page. To make room for its own code, the patch
+replaces kernel code that other Macs need. Quadras with the Orwell and djMEMC memory
+controllers need some of it, and the LC III and other Macs with an Egret need the rest.
+
+The patch adds the System Enabler to the disk's copy of System 7.1 and makes System 7.1
+accept these Macs. It also makes the A/UX kernel treat them like a IIvx, use their Cuda, work
+out how much memory they have, and set up their sound hardware.
 
 ## Compatibility
 
 | | Tested | Not tested yet | Won't work |
 |---|---|---|---|
-| **Mac** | | LC 520, LC 550, Color Classic II, Performa 275, 520, 550, 560 | Macintosh TV (Sonora and Cuda, but another ROM and enabler) |
+| **Mac** | | LC 520, LC 550, Color Classic II, Performa 275, 520, 550, 560 | Macintosh TV (it also has Sonora and Cuda, but a different ROM and enabler) |
 | **Processor** | | 68030 with a 68882 | No FPU |
 | **A/UX disk** | | `AUX_3_1_1GB_Use_In_Shoebill.zip` | |
 | **With** | | `--date`, `--daynaport` | The Quadra 605 and LC III patches (System Enablers 065, 003) |
 
-The Color Classic II's built-in screen is 512×384, small for A/UX but workable: A/UX also
-runs on the SE/30's 512×342.
+The Color Classic II's built-in screen is only 512×384. That's small for A/UX but should be
+usable, since A/UX also runs on the SE/30's 512×342 screen.
 
 ## Troubleshooting
 
-**A/UX Startup says "No FPU":** fit a 68882 in the FPU socket.
+**A/UX Startup says "No FPU".** Fit a 68882 in the FPU socket.
 
-**"Command is respawning too rapidly" for `catsearchd`:** A/UX found less than 16 MB of
-memory, the minimum its Find File daemon asks for.
+**You see "Command is respawning too rapidly" for `catsearchd`.** `catsearchd` is A/UX's
+Find File service. It needs at least 16 MB of memory, and A/UX found less than that.
 
-**The screen goes dark after "Launching…" and stays dark:** make a checkpoint disk, which
-restarts the Mac (with the startup chime) at a point of your choosing, to find where it
-stops. Build it with `CKPT=1 patches/lc520/apply.sh DISK ENABLER` on a copy of an A/UX
-disk (this needs the m68k-elf cross compiler; see
-[development.md](../../docs/development.md)). Then hold a digit key from "Launching…"
-until the screen goes dark:
+**The screen goes dark after "Launching…" and stays dark.** You can find out where A/UX
+stopped by making a checkpoint disk, which restarts the Mac at a point you choose. You'll
+need the m68k-elf cross compiler, which [development.md](../../docs/development.md) covers.
+
+1. Make a copy of an A/UX disk, and run `CKPT=1 patches/lc520/apply.sh DISK ENABLER` on the
+   copy.
+2. Start the Mac from it, and hold down one of the keys below from "Launching…" until the
+   screen goes dark.
+3. If the Mac restarts, with its startup chime, A/UX got at least as far as that key's
+   step, so try again with a later key. If it doesn't restart, try an earlier one.
 
 | Key | Restarts once the kernel has | Key | Restarts once the kernel has |
 |---|---|---|---|
@@ -66,8 +82,8 @@ until the screen goes dark:
 | 4 | turned on the memory management unit | 9 | started its drivers (SCSI) |
 | 5 | set up the VIAs | 0 | mounted the A/UX disk |
 
-The highest key that still restarts the Mac tells where it stops. Restarting after key 0
-leaves the disk to be checked at the next start ("Checking…"); that is expected.
+A/UX stopped somewhere after the last key that still restarts the Mac. If you use key 0,
+A/UX checks the disk the next time it starts ("Checking…"), which is normal.
 
 ## For developers
 

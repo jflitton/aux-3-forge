@@ -1,41 +1,51 @@
 # LC III
 
-`--enabler System_Enabler_003_1.1.sea.bin` · A/UX 3.1 · LC III and LC III+ (and the
-Performa 450, 460, 466 and 467) with an FPU; tested on an LC III running at 33 MHz
+This patch gets A/UX 3.1 running on the LC III and LC III+, and on the Performa versions of
+them: the Performa 450, 460, 466 and 467. All of these Macs are built on Apple's Sonora chip
+with the Egret system controller.
 
-Runs A/UX 3.1 on the Macs built on Apple's Sonora chip with the Egret system controller:
-the LC III and Performa 450, and the LC III+ and Performa 460, 466 and 467. A/UX knows
-their hardware (a 68030 with Egret, a 5380 SCSI chip, built-in video with its own video
-memory) from the Mac IIvx, but not the Macs themselves, and stops with "unsupported
-motherboard type".
+A/UX already supports similar hardware in the Mac IIvx, including the 68030 processor,
+Egret, the 5380 SCSI chip and built-in video with its own memory. It just doesn't recognize
+these models, so it stops with "unsupported motherboard type".
 
-On an LC III running at 33 MHz (which identifies itself as an LC III+) with 36 MB, A/UX
-starts up to its desktop with all its memory, video at 640×480 in thousands of colors
-(768 KB of video memory) or 256 (512 KB), DaynaPORT networking, sound with a working
-volume control, and shuts down and restarts. A 25 MHz LC III and the Performas have only
-run it in the MAME emulator; if you try one, please open an issue saying how far it got.
+We've tested the patch on an LC III with 36 MB of memory, running at 33 MHz. (At that speed,
+it identifies itself as an LC III+.) A 25 MHz LC III and the Performas have only run it in
+the MAME emulator. If you try it on one of those, please open an issue and say how far it
+got.
 
-It adds System Enabler 003 to the disk's Mac OS, sends these Macs down the kernel's IIvx
-path, sizes their memory safely, sets up their sound hardware, and lets System 7.1 accept
-them. Other Macs don't need it. A disk can have this patch or the Quadra 605 patch, not
-both, and a disk with this patch is only for these Macs: it reuses space in the kernel that
-the Quadras with Orwell and djMEMC memory controllers need.
+## What you need
 
-## You need
+- A floating-point unit (FPU), which A/UX requires. These Macs have a socket for a 68882,
+  and it's often empty.
+- System Enabler 003, version 1.1. The file is usually called
+  `System_Enabler_003_1.1.sea.bin` and is widely archived online. Version 1.0 doesn't
+  support the LC III+. Leave the file as you downloaded it, because `make-disk.sh` unpacks
+  it for you.
+- hfsutils and unar (`brew install hfsutils unar` on macOS).
 
-- **An FPU.** These Macs have a socket for a 68882 floating-point unit, often empty, and
-  A/UX requires one.
-- **System Enabler 003** version 1.1, usually `System_Enabler_003_1.1.sea.bin` (widely
-  archived online), as downloaded. Version 1.0 doesn't know the LC III+. Give it to
-  `make-disk.sh` with `--enabler`, which picks this patch for it. (`--sonora`, this
-  patch's old option, still works.)
-- hfsutils and unar (on a Mac, `brew install hfsutils unar`).
+## Making the disk
+
+Pass the enabler to `make-disk.sh`, which uses it to choose this patch:
+
+    ./make-disk.sh AUX_3_1_1GB_Use_In_Shoebill.zip HD0_AUX.hda \
+        --enabler System_Enabler_003_1.1.sea.bin
+
+The [main README](../../README.md#starting-aux) explains how to start A/UX from the new
+disk. The patch's old option, `--sonora`, still works too.
+
+Only use the disk in the Macs listed on this page. To make room for its own code, the patch
+replaces kernel code that Quadras with the Orwell and djMEMC memory controllers need. A disk
+also can't have both this patch and the Quadra 605 patch.
+
+The patch adds the System Enabler to the disk's copy of System 7.1 and makes System 7.1
+accept these Macs. It also makes the A/UX kernel treat them like a IIvx, work out how much
+memory they have, and set up their sound hardware.
 
 ## Compatibility
 
 | | Tested | Not tested yet | Won't work |
 |---|---|---|---|
-| **Mac** | LC III at 33 MHz (reports itself as an LC III+); LC III and LC III+ in MAME | Performa 450, 460, 466, 467 | LC 520, LC 550, Color Classic II (Sonora with the Cuda controller: [their own patch](../lc520/README.md)), Macintosh TV |
+| **Mac** | LC III at 33 MHz (identifies itself as an LC III+); LC III and LC III+ in MAME | Performa 450, 460, 466, 467 | LC 520, LC 550 and Color Classic II, which have [their own patch](../lc520/README.md); Macintosh TV |
 | **Processor** | 68030 with a 68882 | | No FPU |
 | **Clock speed** | 33 MHz; 25 MHz in MAME | | |
 | **Memory** | 36 MB; 32 MB in MAME, with 32-bit addressing off or on | Other amounts | |
@@ -43,25 +53,31 @@ the Quadras with Orwell and djMEMC memory controllers need.
 | **A/UX disk** | `AUX_3_1_1GB_Use_In_Shoebill.zip` | Other A/UX 3.1 disks | |
 | **With** | `--date`, `--daynaport` | | The Quadra 605 patch (System Enabler 065) |
 
-Tested: starts up to the A/UX desktop with sound (every alert sound, and A/UX's volume
-control), networking, shutting down and restarting. The floppy drive, the serial ports and
-sound input are found by the kernel but haven't been tried.
+On the LC III we tested, A/UX starts up to its desktop and finds all the memory. Video works
+at 640×480 in 256 colors with 512 KB of video memory, or thousands of colors with 768 KB.
+Every alert sound plays, A/UX's volume control works, and so do DaynaPORT networking,
+shutting down and restarting. The kernel finds the floppy drive, serial ports and sound
+input, but nobody has tried using them.
 
 ## Troubleshooting
 
-**A/UX Startup says "No FPU":** fit a 68882 in the FPU socket.
+**A/UX Startup says "No FPU".** Fit a 68882 in the FPU socket.
 
-**"Command is respawning too rapidly" for `catsearchd`:** A/UX found less than 16 MB of
-memory, the minimum its Find File daemon asks for. With this patch's first version that
-happened even with more memory installed, if Mac OS had 32-bit addressing off; make a new
-disk.
+**You see "Command is respawning too rapidly" for `catsearchd`.** `catsearchd` is A/UX's
+Find File service. It needs at least 16 MB of memory, and A/UX found less than that. If your
+Mac has more, your disk may have the first version of this patch, which didn't find all the
+memory when 32-bit addressing was off in Mac OS. Making a new disk fixes that.
 
-**The screen goes dark after "Launching…" and stays dark:** make a checkpoint disk, which
-restarts the Mac (with the startup chime) at a point of your choosing, to find where it
-stops. Build it with `CKPT=1 patches/lc3/apply.sh DISK ENABLER` on a copy of an A/UX
-disk (this needs the m68k-elf cross compiler; see
-[development.md](../../docs/development.md)). Then hold a digit key from "Launching…"
-until the screen goes dark:
+**The screen goes dark after "Launching…" and stays dark.** You can find out where A/UX
+stopped by making a checkpoint disk, which restarts the Mac at a point you choose. You'll
+need the m68k-elf cross compiler, which [development.md](../../docs/development.md) covers.
+
+1. Make a copy of an A/UX disk, and run `CKPT=1 patches/lc3/apply.sh DISK ENABLER` on the
+   copy.
+2. Start the Mac from it, and hold down one of the keys below from "Launching…" until the
+   screen goes dark.
+3. If the Mac restarts, with its startup chime, A/UX got at least as far as that key's
+   step, so try again with a later key. If it doesn't restart, try an earlier one.
 
 | Key | Restarts once the kernel has | Key | Restarts once the kernel has |
 |---|---|---|---|
@@ -71,8 +87,8 @@ until the screen goes dark:
 | 4 | turned on the memory management unit | 9 | started its drivers (SCSI) |
 | 5 | set up the VIAs | 0 | mounted the A/UX disk |
 
-The highest key that still restarts the Mac tells where it stops. Restarting after key 0
-leaves the disk to be checked at the next start ("Checking…"); that is expected.
+A/UX stopped somewhere after the last key that still restarts the Mac. If you use key 0,
+A/UX checks the disk the next time it starts ("Checking…"), which is normal.
 
 ## For developers
 
