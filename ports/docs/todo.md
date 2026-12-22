@@ -9,8 +9,6 @@ learned in [development.md](development.md).
   `AUX_3_Use_in_Shoebill.zip` (3.0, `/etc/RELEASE_ID` March 9, 1992): 3.0 and its Mac OS
   predate the Quadra 800. Shoebill, which emulates a Mac II, runs it, but has no harness
   like `tools/aux-run.py`. (3.0.1 is tested: [development.md](development.md).)
-- **Installing from the server in A/UX.** Published packages have been installed from the
-  server only by the macOS build of pkg, as A/UX has no network in QEMU.
 - **gnulib's remaining guesses** (`configure.out`, "guessing"): ungetc on arbitrary bytes,
   lstat/stat/unlink/utime with trailing slashes, rmdir, memchr, utimes. Each costs a
   replacement wrapper, not a wrong answer. Running gnulib's test programs in A/UX and
