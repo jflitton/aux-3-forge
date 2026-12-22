@@ -1,0 +1,36 @@
+A/UX has neither openat nor fchdir, so gnulib's openat(directory, name) changes to the
+directory by its name and back again for every file. Its fchdir replacement keeps the
+name of every open directory: open the file by that name instead, which takes a fifth
+off the time of a patch to many files.
+
+--- a/lib/openat-proc.c
++++ b/lib/openat-proc.c
+@@ -56,7 +56,27 @@
+   char *result = buf;
+   int dirlen;
+ 
+-#if !(defined __KLIBC__ || defined __MVS__)
++#if REPLACE_FCHDIR
++  /* The fchdir replacement keeps the name of every open directory.  */
++  {
++    char const *dir = _gl_directory_name (fd);
++    size_t bufsize;
++
++    if (! dir)
++      return NULL;
++    dirlen = strlen (dir);
++    bufsize = dirlen + 1 + strlen (file) + 1; /* 1 for '/', 1 for null */
++    if (OPENAT_BUFFER_SIZE < bufsize)
++      {
++        result = malloc (bufsize);
++        if (! result)
++          return NULL;
++      }
++
++    strcpy (result, dir);
++    result[dirlen++] = '/';
++  }
++#elif !(defined __KLIBC__ || defined __MVS__)
+   /* Generic code for Linux, Solaris, and similar platforms.  */
+ # define PROC_SELF_FD_FORMAT "/proc/self/fd/%d/"
+   {

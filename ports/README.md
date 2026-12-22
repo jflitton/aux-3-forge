@@ -3,15 +3,17 @@
 These are programs packaged for A/UX 3, Apple's Unix for 68k Macs. You install them with
 [pkg](../pkg/README.md), so `pkg install gzip` gets you gzip.
 
-There are six ports so far, all tested in A/UX 3.1 and 3.0.1. gzip, mksh and less are
-cross-compiled on macOS. gcc and gmake were built in the 1990s, and we've repackaged them
-from the jagubox A/UX archive. netsetup is our own. vim is next.
+There are eight ports so far, all tested in A/UX 3.1 and 3.0.1. gzip, mksh, less, patch and
+diffutils are cross-compiled on macOS. gcc and gmake were built in the 1990s, and we've
+repackaged them from the jagubox A/UX archive. netsetup is our own. vim is next.
 
 | Port | Version | What's in the package |
 |---|---|---|
 | gzip | 1.14 | `gzip`, `gunzip` and `zcat`, with their manual pages. gzip's shell scripts (`zgrep`, `zdiff`, `zmore` and so on) aren't included, because they need a newer shell than A/UX has. |
 | mksh | R59c | The MirBSD Korn shell and its manual page. Unlike A/UX's `/bin/sh`, it has line editing with the arrow keys, tab completion, history and job control. |
 | less | 394 | `less`, which lets you scroll forward and back through a file or a command's output. The package also has `lesskey`, which changes its keys, `lessecho`, which less uses for file names, and their manual pages. |
+| patch | 2.8.1 | GNU patch, which applies the changes in a diff to your files, and its manual page. A/UX doesn't come with a `patch`. |
+| diffutils | 3.12 | GNU's `diff`, `cmp`, `diff3` and `sdiff`, with their manual pages. They're installed as `gdiff`, `gcmp`, `gdiff3` and `gsdiff`, so A/UX's own are still there. |
 | gcc | 2.7.2 | The GNU C compiler, with its preprocessor and runtime libraries, and the GNU assembler. It only compiles C. Jim Jagielski built it for A/UX in December 1995. |
 | gmake | 3.74 | GNU make and its manual page, built in June 1996. It's installed as `gmake`, so A/UX's own `make` is still there. |
 | netsetup | 1.0 | Sets up a network interface by DHCP or by hand, `dhcpc` gets and keeps DHCP leases |
@@ -60,6 +62,41 @@ We chose less 394, from November 2005, because later releases are slower at sear
 A/UX, searching a large file with the newest release, less 710, takes about five times as
 long as it does with less 290 from 1995. With 394 it takes about twice as long. We added one
 fix from a later release, for CVE-2024-32487, which let the name of a file run a command.
+
+### patch
+
+`patch` applies a diff to the files it was made from, which is how changes to a program's
+source are usually passed around. Go to the folder that has the source, and run one of
+these:
+
+    patch -p1 --dry-run <../hello.diff   show what would change, without changing anything
+    patch -p1 <../hello.diff             make the changes
+    patch -R -p1 <../hello.diff          undo them
+
+`-p1` takes the first folder off the file names in the diff, so that
+`hello-1.0/src/main.c` means `src/main.c` in the folder you're in. Most diffs need it.
+
+If part of a diff doesn't fit your copy of a file, patch makes the other changes, saves that
+part in a file whose name ends in `.rej`, and exits with status 1. The file names in a diff
+can't make patch change anything outside the folder you run it in, even through a symbolic
+link.
+
+### diffutils
+
+Use `gdiff` when you need something A/UX's `diff` can't do, such as unified diffs (`-u`),
+which most people expect when you send them a change. To make a diff of your changes to a
+program, keep a copy of the original source beside yours and compare the two folders:
+
+    gdiff -ruN hello-1.0.orig hello-1.0 >hello.diff
+
+Someone else can then apply `hello.diff` with `patch -p1`.
+
+The programs themselves are in `/usr/local/Gnu`, under their usual names. If you want `diff`
+to run GNU diff, put `/usr/local/Gnu` ahead of `/bin` in your PATH. If you've installed
+gmake, `make` will then run GNU make too.
+
+gdiff keeps both files in memory while it compares them. Two files of 1.5 MB take about
+6.7 MB.
 
 ### gcc
 
@@ -129,7 +166,7 @@ The rest comes from libaux, a library we wrote that's linked into each program. 
 conversions, among other things. We also wrote a termcap library that reads A/UX's
 `/etc/termcap`, for programs that draw on the screen.
 
-We don't change programs to suit A/UX. Our headers describe what A/UX has, so
+We change programs as little as we can to suit A/UX. Our headers describe what A/UX has, so
 `./configure --host=m68k-apple-aux3.1` works.
 
 gcc and gmake come from Jim Jagielski's A/UX archive, known as jagubox, and nothing in them
@@ -160,7 +197,7 @@ In `ports/`:
 | Path | What's there |
 |---|---|
 | `sdk/` | Everything needed to make an A/UX program: the headers, libaux, the termcap library, the startup code, the linker scripts with the shared library's addresses, `aux-cc` and a few tools |
-| `NAME/` | One folder per program (`gzip/`, `mksh/`, `less/`, `gcc/`, `gmake/`, `netsetup/`). It says where the source or binary comes from, with its SHA-256, and how to build and test it. It also has any patches, and the package's `+PKG` file. |
+| `NAME/` | One folder per program (`gzip/`, `mksh/`, `less/`, `patch/`, `diffutils/`, `gcc/`, `gmake/`, `netsetup/`). It says where the source or binary comes from, with its SHA-256, and how to build and test it. It also has any patches, and the package's `+PKG` file. |
 | `test/` | Programs that test the SDK in A/UX, and `toolchain.sh`, which `make test-toolchain` runs |
 | `docs/` | [development.md](docs/development.md), [todo.md](docs/todo.md) and [prior-art.md](docs/prior-art.md) |
 
