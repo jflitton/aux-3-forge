@@ -127,6 +127,8 @@ saw clear 'help.txt' "  and so does Clear on the numeric keypad"
 same "`cat still`" "one two three" "  F2 to F15 don't change the text"
 same "`cat names`" "<F2><F3><F4><F5><F6><F7><F8><F9><F10><F11><F12><F13><F14><F15>
 <F2><F3><F4>" "  and vim knows each of them"
+saw still '\\e\[?1h\\e>' "  asks the numeric keypad for digits"
+grep '\\e=' *.tty >/dev/null; same $? 1 "    and never for its own codes"
 same "`cat count`" "item 8" "  and control-A by itself still adds 1"
 saw syn 'filetype=\\e' "highlighting and file types are off to begin with"
 saw syn 'filetype=c' "  and :syntax on knows a C file"

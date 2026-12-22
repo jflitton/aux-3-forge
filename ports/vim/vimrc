@@ -35,4 +35,7 @@ if &term == "mac2cs"
 	exe "set <xF2>=\eOQ"
 	exe "set <xF3>=\eOR"
 	exe "set <xF4>=\eOS"
+	" have the numeric keypad's digits send digits: termcap's t_ks asks for codes instead,
+	" and vim would take those for commands too
+	exe "set t_ks=\e[?1h\e>"
 endif

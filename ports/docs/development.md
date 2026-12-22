@@ -219,8 +219,9 @@ Found from A/UX 3.1's own programs, `/lib/libc_s.a`, `/lib/crt1.o` and
   `Q` for Page Down, `O` for forward Delete, `R` for Help, and `@` and `A` to `N` for F1 to
   F15. A program that doesn't know about them takes them for three typed characters.
   `vim/vimrc` tells vim about them. termcap has other codes for F1 to F4, which the numeric
-  keypad's Clear, `=`, `/` and `*` keys send. Keys pressed with Command go to CommandShell's
-  menus and never reach the program.
+  keypad's Clear, `=`, `/` and `*` keys send. Its `ks` asks the keypad to send codes for the
+  digits too, `ESC O p` to `ESC O y`, so `vim/vimrc` has vim ask for plain digits. Keys
+  pressed with Command go to CommandShell's menus and never reach the program.
 - **A child's status.** `waitpid` extends a status's 16 bits by their sign, so an exit
   status over 127 makes the whole number negative. libaux's `system` and `pclose`
   return the 16 bits alone, as a caller may take a negative number for an error.
