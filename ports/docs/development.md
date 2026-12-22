@@ -61,6 +61,12 @@ result as COFF with `sdk/tools/elf2aout.py`. `-ltermcap` is `build/sdk/libtermca
 which has termcap's six functions and reads A/UX's `/etc/termcap`. With
 `AUX_CC_KEEP_ELF=1` it keeps the ELF, which has the symbols, as `OUT.elf`.
 
+Configure scripts made by autoconf 2.13 (1999, but used for years after) need more help. They
+take `CC` and `CFLAGS` from the environment and not from their arguments. They stop when
+they can't run a test program, so patch in the answers for A/UX, as
+`vim/aux-configure.patch` does. They may also ask `uname` which system they're building for,
+so `vim/build.sh` puts a `uname` that answers `A/UX` first in PATH.
+
 To find a crash: A/UX's `adb` reads a core file. `echo '$r' | adb PROGRAM core` shows
 the registers and the faulting instruction, and `m68k-elf-nm -n OUT.elf` the function
 it's in.
@@ -125,6 +131,16 @@ Test scripts run under A/UX's `/bin/sh`, a System V Bourne shell: no `!`, no `$(
 `test` has no `-h`, `mkdir` no `-p`, and there's no `printf` command. `cp -r` copies into a
 folder that already exists, and won't make one. `touch` takes a year of two digits and
 reads 01 as 1970, so give a file a date in the 1990s.
+
+A few more surprises in that shell and its commands:
+
+- Calling a function replaces the caller's own `$1`, `$2` and so on, so copy them into
+  variables first.
+- There's no `$PPID`. `/bin/ksh` has it.
+- When several commands add to one file with `>>` at the same time, some lines are lost.
+  Give each its own file.
+- `sed` drops NUL characters, and the last line of its input if that doesn't end in a
+  newline.
 
 To test an interactive program, `ptyrun` (`test/ptyrun.c`, in `/usr/local/bin` for every
 port's test) runs it on one of A/UX's pseudo-terminals and types at it:
@@ -198,6 +214,14 @@ Found from A/UX 3.1's own programs, `/lib/libc_s.a`, `/lib/crt1.o` and
 - **termcap.** `/etc/termcap`, the same file in 3.1 and 3.0.1, describes the terminals:
   `mac2` is the console and `mac2cs` a CommandShell window, which is a `vt100` by its `tc`
   capability. `mac2cs` and `vt100` ask for padding, which goes out as NULs.
+- **CommandShell's keys.** CommandShell sends some keys as Control-A, a letter and Return,
+  which termcap doesn't mention. The letter is `S` for Home, `P` for End, `T` for Page Up,
+  `Q` for Page Down, `O` for forward Delete, `R` for Help, and `@` and `A` to `N` for F1 to
+  F15. A program that doesn't know about them takes them for three typed characters.
+  `vim/vimrc` tells vim about them. termcap's codes for F1 to F4 come from the numeric
+  keypad's Num Lock (Clear), `=`, `/` and `*` keys instead. Its `ks` asks the keypad to send codes for the
+  digits too, `ESC O p` to `ESC O y`, so `vim/vimrc` has vim ask for plain digits. Keys
+  pressed with Command go to CommandShell's menus and never reach the program.
 - **A child's status.** `waitpid` extends a status's 16 bits by their sign, so an exit
   status over 127 makes the whole number negative. libaux's `system` and `pclose`
   return the 16 bits alone, as a caller may take a negative number for an error.
@@ -210,6 +234,11 @@ Found from A/UX 3.1's own programs, `/lib/libc_s.a`, `/lib/crt1.o` and
   `openat-by-name.patch`, in `patch/` and `diffutils/`, has them use the directory's name
   instead. Another program that opens many files with gnulib's `openat` will need the same
   patch.
+- **A terminal that closes.** The program gets SIGHUP. If it goes on to wait for a key with
+  `select`, that wait never ends, because A/UX doesn't report a closed terminal as ready to
+  read. `vim/aux-hangup.patch` is for a program that did this as it exited.
+- **The host's name.** `uname` gives only its first 8 characters. libaux's `gethostname`
+  makes the system call that A/UX's own has, and gives all of it.
 - **Commands that programs run.** `ed` and `pr` are in `/bin`. A configure script that looks
   for them finds macOS's, which may be somewhere else (`/usr/bin/pr`), so name them in
   `build.sh`, as patch's and diffutils' do.

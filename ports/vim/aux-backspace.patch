@@ -1,0 +1,39 @@
+The Delete key above Return wouldn't delete text that was there before the user started
+typing, or join lines: vim beeped instead, as vi does. Later releases of vim changed this in
+a vimrc of their own. Here it's vim's built-in default, because ":set nocompatible" in a
+user's .vimrc puts every option back to that default.
+
+--- a/runtime/doc/options.txt
++++ b/runtime/doc/options.txt
+@@ -795,7 +795,7 @@
+ 	done with ":syntax on".
+ 
+ 							*'backspace'* *'bs'*
+-'backspace' 'bs'	string	(default "")
++'backspace' 'bs'	string	(Vim default: "indent,eol,start", Vi default: "")
+ 			global
+ 			{not in Vi}
+ 	Influences the working of <BS>, <Del>, CTRL-W and CTRL-U in Insert
+@@ -816,7 +816,7 @@
+ 	  2	same as ":set backspace=indent,eol,start"
+ 
+ 	See |:fixdel| if your <BS> or <Del> key does not do what you want.
+-	NOTE: This option is set to "" when 'compatible' is set.
++	NOTE: This option is set to its default when 'compatible' is changed.
+ 
+ 				*'backup'* *'bk'* *'nobackup'* *'nobk'*
+ 'backup' 'bk'		boolean	(default off)
+--- a/src/option.c
++++ b/src/option.c
+@@ -397,9 +397,9 @@
+ 			    (char_u *)"light",
+ #endif
+ 					    (char_u *)0L}},
+-    {"backspace",   "bs",   P_STRING|P_VI_DEF|P_VIM|P_COMMA|P_NODUP,
++    {"backspace",   "bs",   P_STRING|P_VIM|P_COMMA|P_NODUP,
+ 			    (char_u *)&p_bs, PV_NONE,
+-			    {(char_u *)"", (char_u *)0L}},
++			    {(char_u *)"", (char_u *)"indent,eol,start"}},
+     {"backup",	    "bk",   P_BOOL|P_VI_DEF|P_VIM,
+ 			    (char_u *)&p_bk, PV_NONE,
+ 			    {(char_u *)FALSE, (char_u *)0L}},

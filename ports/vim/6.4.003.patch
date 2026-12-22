@@ -1,0 +1,31 @@
+Vim's own patch 6.4.003 (after 6.4.002)
+Problem:    Build problem on non-Unix systems.
+Solution:   Use stat() instead of lstat().
+Files:	    src/fileio.c
+https://ftp.nluug.nl/pub/vim/patches/6.4/6.4.003
+
+--- a/src/fileio.c
++++ b/src/fileio.c
+@@ -3107,7 +3107,11 @@
+ 		for (i = 4913; ; i += 123)
+ 		{
+ 		    sprintf((char *)gettail(IObuff), "%d", i);
++#ifdef HAVE_LSTAT
+ 		    if (mch_lstat((char *)IObuff, &st) < 0)
++#else
++		    if (mch_stat((char *)IObuff, &st) < 0)
++#endif
+ 			break;
+ 		}
+ 		fd = mch_open((char *)IObuff, O_CREAT|O_WRONLY|O_EXCL, perm);
+--- a/src/version.c
++++ b/src/version.c
+@@ -642,6 +642,8 @@
+ static int included_patches[] =
+ {   /* Add new patch number below this line */
+ /**/
++    3,
++/**/
+     2,
+ /**/
+     0

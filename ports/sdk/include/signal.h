@@ -1,6 +1,7 @@
 /*
- * A/UX 3's signals. The shared library has kill and the BSD calls (sigvec, sigblock,
- * sigsetmask, sigpause, sigpending); libaux has signal and the POSIX ones, built on them.
+ * A/UX 3's signals. The shared library has kill and the BSD calls (sigvec, sigstack,
+ * sigblock, sigsetmask, sigpause, sigpending); libaux has signal and the POSIX ones,
+ * built on them.
  */
 #ifndef _SIGNAL_H
 #define _SIGNAL_H
@@ -90,7 +91,13 @@ int sigpending(sigset_t *set);
 int sigprocmask(int how, const sigset_t *set, sigset_t *old);
 int sigsuspend(const sigset_t *set);
 
+struct sigstack {
+	char *ss_sp;	/* its top: the stack grows down */
+	int ss_onstack;
+};
+
 int sigvec(int sig, struct sigvec *vec, struct sigvec *old);
+int sigstack(const struct sigstack *stack, struct sigstack *old);
 int sigblock(int mask);
 int sigsetmask(int mask);
 int sigpause(int mask);

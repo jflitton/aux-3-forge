@@ -1,0 +1,7 @@
+format 4
+name vim
+version 6.4-1
+summary Vi IMproved: vi with split windows, folding, highlighting, plugins and its own help
+url https://www.vim.org/
+license Vim
+config /usr/local/share/vim/vimrc

@@ -1,4 +1,4 @@
-/* strftime, in the C locale, with C99's conversions; and clock. */
+/* strftime, in the C locale, with C99's conversions; asctime and ctime on it; and clock. */
 #include <langinfo.h>
 #include <string.h>
 #include <sys/times.h>
@@ -167,4 +167,19 @@ clock(void)
 
 	times(&t);
 	return (clock_t)((t.tms_utime + t.tms_stime) * (long long)CLOCKS_PER_SEC / CLK_TCK);
+}
+
+char *
+asctime(const struct tm *tm)
+{
+	static char buf[32];
+
+	strftime(buf, sizeof buf, "%a %b %e %H:%M:%S %Y\n", tm);
+	return buf;
+}
+
+char *
+ctime(const time_t *t)
+{
+	return asctime(localtime(t));
 }

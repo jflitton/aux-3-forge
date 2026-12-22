@@ -3,15 +3,16 @@
 These are programs packaged for A/UX 3, Apple's Unix for 68k Macs. You install them with
 [pkg](../pkg/README.md), so `pkg install gzip` gets you gzip.
 
-There are eight ports so far, all tested in A/UX 3.1 and 3.0.1. gzip, mksh, less, patch and
-diffutils are cross-compiled on macOS. gcc and gmake were built in the 1990s, and we've
-repackaged them from the jagubox A/UX archive. netsetup is our own. vim is next.
+There are nine ports so far, all tested in A/UX 3.1 and 3.0.1. gzip, mksh, less, vim, patch
+and diffutils are cross-compiled on macOS. gcc and gmake were built in the 1990s, and we've
+repackaged them from the jagubox A/UX archive. netsetup is our own.
 
 | Port | Version | What's in the package |
 |---|---|---|
 | gzip | 1.14 | `gzip`, `gunzip` and `zcat`, with their manual pages. gzip's shell scripts (`zgrep`, `zdiff`, `zmore` and so on) aren't included, because they need a newer shell than A/UX has. |
 | mksh | R59c | The MirBSD Korn shell and its manual page. Unlike A/UX's `/bin/sh`, it has line editing with the arrow keys, tab completion, history and job control. |
 | less | 394 | `less`, which lets you scroll forward and back through a file or a command's output. The package also has `lesskey`, which changes its keys, `lessecho`, which less uses for file names, and their manual pages. |
+| vim | 6.4 | `vim`, the text editor, with its help and its highlighting for more than 400 kinds of file, and `vimdiff`, which shows two files side by side. The package also has `xxd`, which shows a file in hexadecimal, and their manual pages. A/UX's own `vi`, `ex` and `view` are still there. |
 | patch | 2.8.1 | GNU patch, which applies the changes in a diff to your files, and its manual page. A/UX doesn't come with a `patch`. |
 | diffutils | 3.12 | GNU's `diff`, `cmp`, `diff3` and `sdiff`, with their manual pages. They're installed as `gdiff`, `gcmp`, `gdiff3` and `gsdiff`, so A/UX's own are still there. |
 | gcc | 2.7.2 | The GNU C compiler, with its preprocessor and runtime libraries, and the GNU assembler. It only compiles C. Jim Jagielski built it for A/UX in December 1995. |
@@ -62,6 +63,55 @@ We chose less 394, from November 2005, because later releases are slower at sear
 A/UX, searching a large file with the newest release, less 710, takes about five times as
 long as it does with less 290 from 1995. With 394 it takes about twice as long. We added one
 fix from a later release, for CVE-2024-32487, which let the name of a file run a command.
+
+### vim
+
+Run `vim file` to edit a file. vim works like A/UX's `vi`, but you can undo as many changes
+as you like, move with the arrow keys while you type, split the screen between files and
+fold away parts of a long one. To quit without saving, type `:q!`. `:help` opens the manual,
+and `:help` with a word, such as `:help split`, finds that subject in it.
+
+The Home and End keys go to the start and end of the line, and Page Up, Page Down, forward
+Delete and Help work too. If your keyboard doesn't have them, type `0` to go to the start of
+the line and `$` to go to the end. While you're typing text, press Control-O before either
+one. The Command key with an arrow does nothing, because CommandShell keeps the Command key
+for its menus.
+
+F1 opens the help. F2 to F15 are free for your own commands: `:map <F2> :w<CR>` has F2 save
+the file, and you can put the same line in your `~/.vimrc` without the colon in front. Until
+you do that, pressing one of them while you're typing puts its name, such as `<F2>`, in the
+text.
+
+Your settings go in `~/.vimrc`. These lines are a good start:
+
+    syntax on
+    filetype plugin indent on
+
+The first turns on highlighting, which is off until you ask for it, because A/UX's terminals
+have no colors and vim can only show it as underlined and reversed text. The second indents
+code as you type, by the rules of the language it's in. Settings for everyone who uses the
+Mac go in `/usr/local/share/vim/vimrc`, and pkg keeps your changes to that file when you
+upgrade vim.
+
+If you've installed gzip, vim can also open and save files whose names end in `.gz`.
+
+We chose vim 6.4, from October 2005, because newer releases are too much for these Macs. With
+highlighting on and a C file open, vim 6.4 uses about 2 MB of memory and vim 9.2 uses 22 MB,
+and 9.2 takes about three times as long to page through the file. 6.4 doesn't have the tab
+pages, spell checking and completion menus that came with vim 7. It also doesn't have the
+security fixes made since 2005, so be careful with files from people you don't trust.
+
+vim can read settings from a line in the file you're editing, called a modeline. We've turned
+that off, because a file could use it to do harm. To turn it on, put `set modeline` at the
+end of your `~/.vimrc`.
+
+This vim was built with every feature except the graphical version and the scripting
+languages A/UX doesn't have, such as Perl and Python. `vimtutor` and the translated menus
+aren't included. Our changes to vim are in `/usr/local/share/vim/changes`, as its license
+asks.
+
+vim needs pkg 0.7 or later. If pkg says that vim is for a newer pkg, run `pkg upgrade pkg`
+first.
 
 ### patch
 
@@ -197,7 +247,7 @@ In `ports/`:
 | Path | What's there |
 |---|---|
 | `sdk/` | Everything needed to make an A/UX program: the headers, libaux, the termcap library, the startup code, the linker scripts with the shared library's addresses, `aux-cc` and a few tools |
-| `NAME/` | One folder per program (`gzip/`, `mksh/`, `less/`, `patch/`, `diffutils/`, `gcc/`, `gmake/`, `netsetup/`). It says where the source or binary comes from, with its SHA-256, and how to build and test it. It also has any patches, and the package's `+PKG` file. |
+| `NAME/` | One folder per program (`gzip/`, `mksh/`, `less/`, `vim/`, `patch/`, `diffutils/`, `gcc/`, `gmake/`, `netsetup/`). It says where the source or binary comes from, with its SHA-256, and how to build and test it. It also has any patches, and the package's `+PKG` file. |
 | `test/` | Programs that test the SDK in A/UX, and `toolchain.sh`, which `make test-toolchain` runs |
 | `docs/` | [development.md](docs/development.md), [todo.md](docs/todo.md) and [prior-art.md](docs/prior-art.md) |
 

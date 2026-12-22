@@ -30,7 +30,7 @@ export AUX_DISK AUX_ROM
 CRT0 = build/sdk/crt/crt0.o
 LIBAUX_SRC = init stdio stdio-extra printf ctype malloc malloc-a0 exit string stdlib \
 	signal unistd locale time env sys setjmp pwd ssp mman process exec strftime resource wchar wctype \
-	open
+	open scanf
 LIBAUX = build/sdk/libaux.a
 LIBTERMCAP = build/sdk/libtermcap.a
 SDK = $(CRT0) $(LIBAUX) $(LIBTERMCAP) sdk/lib/aux.ld sdk/lib/libc1_s.ld sdk/tools/elf2aout.py

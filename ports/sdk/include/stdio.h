@@ -90,12 +90,15 @@ void perror(const char *s);
 FILE *popen(const char *command, const char *mode);
 int remove(const char *path);
 int rename(const char *path, const char *newpath);
+void rewind(FILE *f);
 int snprintf(char *s, size_t size, const char *fmt, ...);
+int sscanf(const char *s, const char *fmt, ...);
 int vasprintf(char **sp, const char *fmt, va_list ap);
 int vdprintf(int fd, const char *fmt, va_list ap);
 int vfprintf(FILE *f, const char *fmt, va_list ap);
 int vprintf(const char *fmt, va_list ap);
 int vsnprintf(char *s, size_t size, const char *fmt, va_list ap);
 int vsprintf(char *s, const char *fmt, va_list ap);
+int vsscanf(const char *s, const char *fmt, va_list ap);
 
 #endif

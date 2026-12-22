@@ -1,0 +1,15 @@
+When its terminal closes, vim saves what it needs to recover the files and exits. But if it
+had shown an error message, or was asking what to do about a swap file, it first waited for
+a key, to give the user time to read the message. In A/UX, that wait on a closed terminal
+never ends, so vim stayed there until it was killed.
+
+--- a/src/misc1.c
++++ b/src/misc1.c
+@@ -7608,6 +7608,7 @@
+ 
+     OUT_STR(_("Vim: Finished.\n"));
+ 
++    did_emsg = FALSE;		    /* don't wait for a key in getout() */
+     getout(1);
+ }
+ 

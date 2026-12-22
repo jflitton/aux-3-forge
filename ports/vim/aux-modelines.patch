@@ -1,0 +1,38 @@
+A modeline is a line near the start or end of a file that sets vim's options for it, and in
+this release a crafted one can do harm. So they're off by default, unless a user's .vimrc
+turns them on. The system's vimrc can't do this: ":set nocompatible" in a user's .vimrc
+puts every option back to vim's own default, and this one's was on.
+
+--- a/runtime/doc/options.txt
++++ b/runtime/doc/options.txt
+@@ -3973,7 +3973,7 @@
+ 	option has no direct effect, the menu must be refreshed first.
+ 
+ 				   *'modeline'* *'ml'* *'nomodeline'* *'noml'*
+-'modeline' 'ml'		boolean	(Vim default: on, Vi default: off)
++'modeline' 'ml'		boolean	(default off; on in Vim as it's released)
+ 			local to buffer
+ 						*'modelines'* *'mls'*
+ 'modelines' 'mls'	number	(default 5)
+@@ -3982,8 +3982,8 @@
+ 	If 'modeline' is on 'modelines' gives the number of lines that is
+ 	checked for set commands.  If 'modeline' is off or 'modelines' is zero
+ 	no lines are checked.  See |modeline|.
+-	NOTE: 'modeline' is set to the Vi default value when 'compatible' is
+-	set and to the Vim default value when 'compatible' is reset.
++	NOTE: 'modeline' is reset when 'compatible' is set or reset, so put
++	":set modeline" after ":set nocompatible".
+ 
+ 				*'modifiable'* *'ma'* *'nomodifiable'* *'noma'*
+ 'modifiable' 'ma'	boolean	(default on)
+--- a/src/option.c
++++ b/src/option.c
+@@ -1460,7 +1460,7 @@
+ 			    {(char_u *)FALSE, (char_u *)0L}},
+     {"modeline",    "ml",   P_BOOL|P_VIM,
+ 			    (char_u *)&p_ml, PV_ML,
+-			    {(char_u *)FALSE, (char_u *)TRUE}},
++			    {(char_u *)FALSE, (char_u *)FALSE}},
+     {"modelines",   "mls",  P_NUM|P_VI_DEF,
+ 			    (char_u *)&p_mls, PV_NONE,
+ 			    {(char_u *)5L, (char_u *)0L}},

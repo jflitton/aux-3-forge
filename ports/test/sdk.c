@@ -105,6 +105,9 @@ times_and_names(void)
 	      formats(631152000, "%H %z %Z", "16 -0800 PST"), "  in California, summer and winter");
 	setenv("TZ", "IST-5:30", 1);
 	check(formats(0, "%H:%M %z", "05:30 +0530"), "  east of Greenwich, by half an hour");
+	check(!strcmp(asctime(gmtime(&t)), "Mon Dec 31 23:59:59 2001\n") &&
+	      !strcmp(ctime(&(time_t){ 0 }), "Thu Jan  1 05:30:00 1970\n"),
+	      "asctime, and ctime in local time");
 	check(strftime(buf, 5, "%Y", gmtime(&t)) == 4 && strftime(buf, 4, "%Y", gmtime(&t)) == 0,
 	      "  0 when it doesn't fit");
 	check(!strcmp(nl_langinfo(MON_12), "December") && !strcmp(nl_langinfo(ABDAY_1), "Sun") &&
@@ -116,6 +119,12 @@ times_and_names(void)
 	check(start >= 0 && clock() > start, "clock counts CPU time");
 	check(strtoimax("-9000000000", NULL, 10) == -9000000000LL &&
 	      strtoumax("18446744073709551615", NULL, 10) == UINTMAX_MAX, "strtoimax, strtoumax");
+}
+
+static int
+list(const char *path, char *const *argv)
+{
+	return execl(path, argv[0], argv[1], argv[2], NULL);
 }
 
 /* What a child that runs this name says, and its exit status */
@@ -169,6 +178,7 @@ programs(void)
 	script("/tmp/sdk1/no", "echo not to be run\n", 0644);
 	check(runs(execv, "/bin/echo", "one two three\n", 0), "execv");
 	check(runs(execv, "echo", "", 100), "  doesn't look in PATH");
+	check(runs(list, "/bin/echo", "one two three\n", 0), "execl");
 	setenv("PATH", "/no/such/dir:/tmp/sdk1:/tmp/sdk2:/bin", 1);
 	check(runs(execvp, "echo", "one two three\n", 0), "execvp looks in PATH");
 	check(runs(execvp, "both", "one two/three/2\n", 5),
@@ -260,6 +270,54 @@ wide(void)
 	      towupper('q') == 'Q' && towlower('Q') == 'q', "iswalpha, towupper, towlower");
 	check(iswctype('7', wctype("digit")) && !iswctype('x', wctype("digit")) &&
 	      wctype("nosuch") == 0 && !iswctype('x', 0), "wctype, iswctype");
+}
+
+static void
+scanning(void)
+{
+	char s[16], c[4] = "", name[256];
+	signed char hh;
+	short h;
+	int i = 0, j = 0, n = 0;
+	unsigned u = 0;
+	long l;
+	long long ll;
+	float f;
+	double d;
+	FILE *file;
+
+	check(sscanf("'a 12 7", "'%c %ld %u", c, &l, &u) == 3 && c[0] == 'a' && l == 12 && u == 7,
+	      "sscanf: %c %ld %u");
+	check(sscanf("0xFf -1a 017 0x1F", "%x %x %i %i", &u, &i, &j, &n) == 4 && u == 255 &&
+	      i == -26 && j == 15 && n == 31, "  %x and %i");
+	check(sscanf("300 70000 -9000000000", "%hhd %hd %lld", &hh, &h, &ll) == 3 && hh == 44 &&
+	      h == 4464 && ll == -9000000000LL, "  %hhd %hd %lld");
+	check(sscanf("12345 skip rest", "%2d%*d %*s %15s%n", &i, s, &n) == 2 && i == 12 &&
+	      !strcmp(s, "rest") && n == 15, "  widths, * and %n");
+	check(sscanf("key-1=a]b", "%15[a-z0-9-]=%3[]a]%c", s, name, c) == 3 &&
+	      !strcmp(s, "key-1") && !strcmp(name, "a]") && c[0] == 'b' &&
+	      sscanf("one,two", "%15[^,]", s) == 1 && !strcmp(s, "one"), "  sets");
+	check(sscanf("-1.5e2 .25 3x", "%f %lf %lf%c", &f, &d, &d, c) == 4 && f == -150 && d == 3 &&
+	      c[0] == 'x', "  %f and %lf");
+	check(sscanf("", "%d", &i) == EOF && sscanf("  ", "%s", s) == EOF && sscanf("x", "%d", &i) == 0 &&
+	      sscanf("5 x", "%d %d", &i, &j) == 1 && sscanf("5%", "%d%%", &i) == 1 &&
+	      sscanf("0x", "%x", &u) == 1 && u == 0, "  what it returns when it can't go on");
+
+	memset(name, '#', sizeof name);
+	check(gethostname(name, sizeof name) == 0 && memchr(name, 0, sizeof name) && name[0],
+	      "gethostname");
+	printf("     host %s\n", name);
+	memset(s, '#', sizeof s);
+	check(gethostname(s, 2) == 0 && !strncmp(s, name, 2) && s[2] == '#',
+	      "  writes no more than there's room for");
+
+	file = fopen("/etc/passwd", "r");
+	fread(s, 1, 4, file);
+	while (fgetc(file) != EOF)
+		;
+	rewind(file);
+	check(!feof(file) && fread(name, 1, 4, file) == 4 && !memcmp(s, name, 4), "rewind");
+	fclose(file);
 }
 
 /* tputs's output, which put collects */
@@ -524,6 +582,7 @@ main(void)
 	processes();
 	programs();
 	links();
+	scanning();
 	terminal();
 	return failures;
 }
