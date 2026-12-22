@@ -5,8 +5,9 @@
 set nocompatible
 
 " A CommandShell window sends these keys as Control-A, a letter and Return. Without this,
-" vim would take them for commands: Home would empty the line. Because vim waits to see
-" whether one of these keys is coming, Control-A itself takes a second to act.
+" vim would take them for commands: Home would empty the line, and F4 would delete the rest
+" of it. Because vim waits to see whether one of these keys is coming, Control-A itself takes
+" a second to act.
 if &term == "mac2cs"
 	exe "set <Home>=\x01S\r"
 	exe "set <End>=\x01P\r"
@@ -14,4 +15,24 @@ if &term == "mac2cs"
 	exe "set <PageDown>=\x01Q\r"
 	exe "set <Del>=\x01O\r"
 	exe "set <Help>=\x01R\r"
+	exe "set <F1>=\x01@\r"
+	exe "set <F2>=\x01A\r"
+	exe "set <F3>=\x01B\r"
+	exe "set <F4>=\x01C\r"
+	exe "set <F5>=\x01D\r"
+	exe "set <F6>=\x01E\r"
+	exe "set <F7>=\x01F\r"
+	exe "set <F8>=\x01G\r"
+	exe "set <F9>=\x01H\r"
+	exe "set <F10>=\x01I\r"
+	exe "set <F11>=\x01J\r"
+	exe "set <F12>=\x01K\r"
+	exe "set <F13>=\x01L\r"
+	exe "set <F14>=\x01M\r"
+	exe "set <F15>=\x01N\r"
+	" Clear, =, / and * on the numeric keypad, which are F1 to F4 as well
+	exe "set <xF1>=\eOP"
+	exe "set <xF2>=\eOQ"
+	exe "set <xF3>=\eOR"
+	exe "set <xF4>=\eOS"
 endif

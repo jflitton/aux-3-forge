@@ -37,12 +37,13 @@ but newer releases of vim would. Lists by size would fix it.
 ## Ports
 
 - **vim in CommandShell**, and on a real Mac. Tested on a pseudo-terminal as `mac2cs`, not
-  yet in a CommandShell window: whether its arrow, Home, End and Delete keys work there, how
-  fast it draws, and whether it notices when the window changes size.
-- **vim's function keys** in CommandShell. F1 to F15 have the problem that Home and End had
-  (`development.md`, "CommandShell's keys"), and `vim/vimrc` doesn't cover them yet.
+  yet in a CommandShell window: whether its arrow, Home, End, Delete and function keys work
+  there, how fast it draws, and whether it notices when the window changes size.
+- **Digits on the numeric keypad in vim**, in CommandShell. vim asks the terminal for the
+  keypad's own codes, and doesn't know the ones for digits: when they're sent to vim, each
+  digit opens a new line. Leaving `\E=` out of `t_ks` should have the keypad send plain digits.
 - **Home, End and the function keys in less and mksh.** Neither knows what CommandShell sends
-  for them, and what they do with it is untried.
+  for them (`development.md`, "CommandShell's keys"), and what they do with it is untried.
 - **Mac characters in vim**, such as accented letters in a Mac text file: how it shows them in
   a CommandShell window is untried.
 - **less in CommandShell**, and on a real Mac. Tested on a pseudo-terminal as `mac2cs`, not

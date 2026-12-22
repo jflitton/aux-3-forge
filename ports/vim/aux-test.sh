@@ -75,6 +75,7 @@ echo 'before' >crash
 echo 'three small words' >undo
 echo 'one two three' >ends
 cp ends typing
+cp ends still
 echo 'item 7' >count
 i=1; while [ $i -le 60 ]; do echo "line $i"; i=`expr $i + 1`; done >sixty
 A=`echo '\001\c'`	# CommandShell sends control-A, a letter and Return for some keys
@@ -92,6 +93,12 @@ wait
 session ends "${A}P\r" 'x' "${A}S\r" 'x' 'w' "${A}O\r" ':wq\r' -- $B/vim ends &
 session typing 'wi' "${A}P\r" 'E' "${A}S\r" 'H' "${A}O\r" '\e' ':wq\r' -- $B/vim typing &
 session count "$A" ':wq\r' -- $B/vim count &
+keys=
+for k in A B C D E F G H I J K L M N; do keys="$keys$A$k\r"; done
+session still 'w' "$keys" '\eOQ\eOR\eOS' ':wq\r' -- $B/vim still &
+session names 'i' "$keys" '\r\eOQ\eOR\eOS\e' ':wq\r' -- $B/vim names &
+session f1 "$A@\r" ':qa!\r' -- $B/vim &
+session clear '\eOP' ':qa!\r' -- $B/vim &
 session pages "${A}Q\r" ':echo "down=" . line(".")\r' "${A}T\r" \
 	':echo "up=" . line(".")\r' "${A}R\r" ':qa!\r' -- $B/vim sixty &
 wait
@@ -115,6 +122,11 @@ same "`cat typing`" "Hne two threeE" "  and while typing"
 saw pages 'down=22' "  Page Down"
 saw pages 'up=23' "  Page Up"
 saw pages 'help.txt' "  Help"
+saw f1 'help.txt' "  F1 opens the help"
+saw clear 'help.txt' "  and so does Clear on the numeric keypad"
+same "`cat still`" "one two three" "  F2 to F15 don't change the text"
+same "`cat names`" "<F2><F3><F4><F5><F6><F7><F8><F9><F10><F11><F12><F13><F14><F15>
+<F2><F3><F4>" "  and vim knows each of them"
 same "`cat count`" "item 8" "  and control-A by itself still adds 1"
 saw syn 'filetype=\\e' "highlighting and file types are off to begin with"
 saw syn 'filetype=c' "  and :syntax on knows a C file"

@@ -77,6 +77,11 @@ the line and `$` to go to the end. While you're typing text, press Control-O bef
 one. The Command key with an arrow does nothing, because CommandShell keeps the Command key
 for its menus.
 
+F1 opens the help. F2 to F15 are free for your own commands: `:map <F2> :w<CR>` has F2 save
+the file, and you can put the same line in your `~/.vimrc` without the colon in front. Until
+you do that, pressing one of them while you're typing puts its name, such as `<F2>`, in the
+text.
+
 Your settings go in `~/.vimrc`. These lines are a good start:
 
     set backspace=indent,eol,start
