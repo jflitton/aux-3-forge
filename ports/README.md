@@ -71,6 +71,12 @@ as you like, move with the arrow keys while you type, split the screen between f
 fold away parts of a long one. To quit without saving, type `:q!`. `:help` opens the manual,
 and `:help` with a word, such as `:help split`, finds that subject in it.
 
+The Home and End keys go to the start and end of the line, and Page Up, Page Down, forward
+Delete and Help work too. If your keyboard doesn't have them, type `0` to go to the start of
+the line and `$` to go to the end. While you're typing text, press Control-O before either
+one. The Command key with an arrow does nothing, because CommandShell keeps the Command key
+for its menus.
+
 Your settings go in `~/.vimrc`. These lines are a good start:
 
     set backspace=indent,eol,start

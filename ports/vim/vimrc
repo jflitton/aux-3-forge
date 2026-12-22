@@ -3,3 +3,15 @@
 
 " work as vim does, not as strictly like vi as it can
 set nocompatible
+
+" A CommandShell window sends these keys as Control-A, a letter and Return. Without this,
+" vim would take them for commands: Home would empty the line. Because vim waits to see
+" whether one of these keys is coming, Control-A itself takes a second to act.
+if &term == "mac2cs"
+	exe "set <Home>=\x01S\r"
+	exe "set <End>=\x01P\r"
+	exe "set <PageUp>=\x01T\r"
+	exe "set <PageDown>=\x01Q\r"
+	exe "set <Del>=\x01O\r"
+	exe "set <Help>=\x01R\r"
+endif

@@ -214,6 +214,12 @@ Found from A/UX 3.1's own programs, `/lib/libc_s.a`, `/lib/crt1.o` and
 - **termcap.** `/etc/termcap`, the same file in 3.1 and 3.0.1, describes the terminals:
   `mac2` is the console and `mac2cs` a CommandShell window, which is a `vt100` by its `tc`
   capability. `mac2cs` and `vt100` ask for padding, which goes out as NULs.
+- **CommandShell's keys.** CommandShell sends some keys as Control-A, a letter and Return,
+  which termcap doesn't mention. The letter is `S` for Home, `P` for End, `T` for Page Up,
+  `Q` for Page Down, `O` for forward Delete, `R` for Help, and `@` and `A` to `N` for F1 to
+  F15. A program that doesn't know about them takes them for three typed characters.
+  `vim/vimrc` tells vim about the first six. Keys pressed with Command go to CommandShell's
+  menus and never reach the program.
 - **A child's status.** `waitpid` extends a status's 16 bits by their sign, so an exit
   status over 127 makes the whole number negative. libaux's `system` and `pclose`
   return the 16 bits alone, as a caller may take a negative number for an error.

@@ -73,6 +73,11 @@ cp mode mode2
 echo 'set nocompatible' >home2/.vimrc
 echo 'before' >crash
 echo 'three small words' >undo
+echo 'one two three' >ends
+cp ends typing
+echo 'item 7' >count
+i=1; while [ $i -le 60 ]; do echo "line $i"; i=`expr $i + 1`; done >sixty
+A=`echo '\001\c'`	# CommandShell sends control-A, a letter and Return for some keys
 
 session edit 'ifirst\rsecond\rthird\e' '\eOA\eOA' 'x' '\eOBA\eOD\eOD-' '\e' ':wq\r' -- $B/vim new &
 session undo 'dw' 'dw' 'u' 'u' ':r !expr 6 \\* 7\r' 'ZZ' -- $B/vim undo &
@@ -83,6 +88,12 @@ session diff ':echo "diff=" . &diff "windows=" . (winbufnr(2) > 0)\r' ':qa!\r' \
 	-- $B/vimdiff nine nine2 &
 session mode ':set ts? ml? cp?\r' ':q!\r' -- $B/vim mode &
 (HOME=$T/home2; session mode2 ':set ts? ml? cp?\r' ':q!\r' -- $B/vim mode2) &
+wait
+session ends "${A}P\r" 'x' "${A}S\r" 'x' 'w' "${A}O\r" ':wq\r' -- $B/vim ends &
+session typing 'wi' "${A}P\r" 'E' "${A}S\r" 'H' "${A}O\r" '\e' ':wq\r' -- $B/vim typing &
+session count "$A" ':wq\r' -- $B/vim count &
+session pages "${A}Q\r" ':echo "down=" . line(".")\r' "${A}T\r" \
+	':echo "up=" . line(".")\r' "${A}R\r" ':qa!\r' -- $B/vim sixty &
 wait
 session dir ':q!\r' -- $B/vim $T/home2 &
 session crash 'olost\e' ':preserve\r' ':set shell=/bin/ksh\r' ':!kill -9 $PPID\r' \
@@ -99,6 +110,12 @@ seco-nd
 third" "types, moves with the arrow keys and saves"
 same "`cat undo`" "three small words
 42" "undoes more than one change, and reads in a command's output"
+same "`cat ends`" "ne wo thre" "the End, Home and forward Delete keys"
+same "`cat typing`" "Hne two threeE" "  and while typing"
+saw pages 'down=22' "  Page Down"
+saw pages 'up=23' "  Page Up"
+saw pages 'help.txt' "  Help"
+same "`cat count`" "item 8" "  and control-A by itself still adds 1"
 saw syn 'filetype=\\e' "highlighting and file types are off to begin with"
 saw syn 'filetype=c' "  and :syntax on knows a C file"
 saw syn '\\e\[[47]m/\* a comment \*/' "  and shows its comments differently"
