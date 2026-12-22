@@ -30,11 +30,17 @@ if &term == "mac2cs"
 	exe "set <F13>=\x01L\r"
 	exe "set <F14>=\x01M\r"
 	exe "set <F15>=\x01N\r"
-	" Clear, =, / and * on the numeric keypad, which are F1 to F4 as well
-	exe "set <xF1>=\eOP"
-	exe "set <xF2>=\eOQ"
-	exe "set <xF3>=\eOR"
-	exe "set <xF4>=\eOS"
+	" =, / and * on the numeric keypad send codes that termcap gives to F2, F3 and F4. Num
+	" Lock, which is also Clear, sends F1's; it does nothing here, as the keypad always
+	" types digits.
+	exe "set <F36>=\eOQ"
+	noremap <F36> =
+	noremap! <F36> =
+	exe "set <kDivide>=\eOR"
+	exe "set <kMultiply>=\eOS"
+	exe "set <F37>=\eOP"
+	noremap <F37> <Nop>
+	noremap! <F37> <Nop>
 	" have the numeric keypad's digits send digits: termcap's t_ks asks for codes instead,
 	" and vim would take those for commands too
 	exe "set t_ks=\e[?1h\e>"

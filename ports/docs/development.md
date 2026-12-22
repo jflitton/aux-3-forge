@@ -218,8 +218,8 @@ Found from A/UX 3.1's own programs, `/lib/libc_s.a`, `/lib/crt1.o` and
   which termcap doesn't mention. The letter is `S` for Home, `P` for End, `T` for Page Up,
   `Q` for Page Down, `O` for forward Delete, `R` for Help, and `@` and `A` to `N` for F1 to
   F15. A program that doesn't know about them takes them for three typed characters.
-  `vim/vimrc` tells vim about them. termcap has other codes for F1 to F4, which the numeric
-  keypad's Clear, `=`, `/` and `*` keys send. Its `ks` asks the keypad to send codes for the
+  `vim/vimrc` tells vim about them. termcap's codes for F1 to F4 come from the numeric
+  keypad's Num Lock (Clear), `=`, `/` and `*` keys instead. Its `ks` asks the keypad to send codes for the
   digits too, `ESC O p` to `ESC O y`, so `vim/vimrc` has vim ask for plain digits. Keys
   pressed with Command go to CommandShell's menus and never reach the program.
 - **A child's status.** `waitpid` extends a status's 16 bits by their sign, so an exit

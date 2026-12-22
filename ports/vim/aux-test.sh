@@ -76,9 +76,11 @@ echo 'three small words' >undo
 echo 'one two three' >ends
 cp ends typing
 cp ends still
+cp ends back; echo last >>back
 echo 'item 7' >count
 i=1; while [ $i -le 60 ]; do echo "line $i"; i=`expr $i + 1`; done >sixty
 A=`echo '\001\c'`	# CommandShell sends control-A, a letter and Return for some keys
+BS=`echo '\010\c'` DEL=`echo '\0177\c'`	# the Delete key above Return sends either
 
 session edit 'ifirst\rsecond\rthird\e' '\eOA\eOA' 'x' '\eOBA\eOD\eOD-' '\e' ':wq\r' -- $B/vim new &
 session undo 'dw' 'dw' 'u' 'u' ':r !expr 6 \\* 7\r' 'ZZ' -- $B/vim undo &
@@ -95,10 +97,10 @@ session typing 'wi' "${A}P\r" 'E' "${A}S\r" 'H' "${A}O\r" '\e' ':wq\r' -- $B/vim
 session count "$A" ':wq\r' -- $B/vim count &
 keys=
 for k in A B C D E F G H I J K L M N; do keys="$keys$A$k\r"; done
-session still 'w' "$keys" '\eOQ\eOR\eOS' ':wq\r' -- $B/vim still &
-session names 'i' "$keys" '\r\eOQ\eOR\eOS\e' ':wq\r' -- $B/vim names &
+session still 'w' "$keys" '\eOP' ':wq\r' -- $B/vim still &
+session names 'i' "$keys" '\r\eOP\eOQ\eOR\eOS\e' ':wq\r' -- $B/vim names &
 session f1 "$A@\r" ':qa!\r' -- $B/vim &
-session clear '\eOP' ':qa!\r' -- $B/vim &
+(HOME=$T/home2; session back 'A' "$BS$DEL" '\e' 'j0i' "$BS" '\e' ':wq\r' -- $B/vim back) &
 session pages "${A}Q\r" ':echo "down=" . line(".")\r' "${A}T\r" \
 	':echo "up=" . line(".")\r' "${A}R\r" ':qa!\r' -- $B/vim sixty &
 wait
@@ -123,10 +125,10 @@ saw pages 'down=22' "  Page Down"
 saw pages 'up=23' "  Page Up"
 saw pages 'help.txt' "  Help"
 saw f1 'help.txt' "  F1 opens the help"
-saw clear 'help.txt' "  and so does Clear on the numeric keypad"
-same "`cat still`" "one two three" "  F2 to F15 don't change the text"
+same "`cat still`" "one two three" "  F2 to F15 and Num Lock don't change the text"
 same "`cat names`" "<F2><F3><F4><F5><F6><F7><F8><F9><F10><F11><F12><F13><F14><F15>
-<F2><F3><F4>" "  and vim knows each of them"
+=/*" "  vim knows each of them, and =, / and * on the numeric keypad"
+same "`cat back`" "one two thrlast" "the Delete key above Return deletes older text and joins lines"
 saw still '\\e\[?1h\\e>' "  asks the numeric keypad for digits"
 grep '\\e=' *.tty >/dev/null; same $? 1 "    and never for its own codes"
 same "`cat count`" "item 8" "  and control-A by itself still adds 1"

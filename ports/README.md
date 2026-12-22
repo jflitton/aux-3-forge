@@ -84,16 +84,14 @@ text.
 
 Your settings go in `~/.vimrc`. These lines are a good start:
 
-    set backspace=indent,eol,start
     syntax on
     filetype plugin indent on
 
-The first lets the Delete key join lines and delete text that was there before you started
-typing. The second turns on highlighting, which is off until you ask for it, because A/UX's
-terminals have no colors and vim can only show it as underlined and reversed text. The third
-indents code as you type, by the rules of the language it's in. Settings for everyone who
-uses the Mac go in `/usr/local/share/vim/vimrc`, and pkg keeps your changes to that file when
-you upgrade vim.
+The first turns on highlighting, which is off until you ask for it, because A/UX's terminals
+have no colors and vim can only show it as underlined and reversed text. The second indents
+code as you type, by the rules of the language it's in. Settings for everyone who uses the
+Mac go in `/usr/local/share/vim/vimrc`, and pkg keeps your changes to that file when you
+upgrade vim.
 
 If you've installed gzip, vim can also open and save files whose names end in `.gz`.
 
