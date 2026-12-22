@@ -1,0 +1,6 @@
+format 1
+name diffutils
+version 3.12-1
+summary GNU diff, cmp, diff3 and sdiff, as gdiff, gcmp, gdiff3 and gsdiff
+url https://www.gnu.org/software/diffutils/
+license GPL-3.0-or-later

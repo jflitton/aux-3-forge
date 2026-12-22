@@ -117,6 +117,19 @@ parse(const char *tz)
 	zone.types[0].abbr = 0;
 }
 
+/* A type's name and offset are those of its kind, standard or daylight, from now on. */
+static void
+name(const struct type *type)
+{
+	if (type->isdst) {
+		daylight = 1;
+		tzname[1] = zone.chars + type->abbr;
+	} else {
+		tzname[0] = zone.chars + type->abbr;
+		timezone = -type->offset;
+	}
+}
+
 void
 tzset(void)
 {
@@ -138,15 +151,11 @@ tzset(void)
 	tzname[0] = tzname[1] = zone.chars + zone.types[0].abbr;
 	timezone = -zone.types[0].offset;
 	daylight = 0;
-	for (i = 0; i < zone.ntypes; i++) {
-		if (zone.types[i].isdst) {
-			daylight = 1;
-			tzname[1] = zone.chars + zone.types[i].abbr;
-		} else {
-			tzname[0] = zone.chars + zone.types[i].abbr;
-			timezone = -zone.types[i].offset;
-		}
-	}
+	for (i = 0; i < zone.ntypes; i++)
+		name(&zone.types[i]);
+	/* the latest in use: California's has war time (PWT) as well as PDT */
+	for (i = 0; i < zone.ntimes; i++)
+		name(&zone.types[zone.index[i]]);
 }
 
 /* The type in effect at t: the last transition at or before it, or else the first type
@@ -229,31 +238,56 @@ localtime(const time_t *t)
 	return &tm;
 }
 
-time_t
-mktime(struct tm *tm)
+/* The type in effect at a local time, given as if it were Greenwich's, and (in *t) the
+   time it is. The offset depends on the time it's for: settle it in a couple of rounds. */
+static struct type *
+type_for(long long local, long long *t)
 {
-	long long mon = tm->tm_mon, year = tm->tm_year + 1900LL + mon / 12, local, t;
 	struct type *type;
 	int i;
+
+	tzset();
+	type = type_at(local - zone.types[0].offset);
+	for (i = 0; i < 3; i++) {
+		*t = local - type->offset;
+		if (*t < LONG_MIN || *t > LONG_MAX || type == type_at(*t))
+			break;
+		type = type_at(*t);
+	}
+	return type;
+}
+
+static long long
+seconds(const struct tm *tm)
+{
+	long long mon = tm->tm_mon, year = tm->tm_year + 1900LL + mon / 12;
 
 	mon %= 12;
 	if (mon < 0) {
 		mon += 12;
 		year--;
 	}
-	local = days_from_civil(year, mon + 1, 1) * 86400LL + (tm->tm_mday - 1) * 86400LL +
+	return days_from_civil(year, mon + 1, 1) * 86400LL + (tm->tm_mday - 1) * 86400LL +
 		tm->tm_hour * 3600LL + tm->tm_min * 60LL + tm->tm_sec;
-	tzset();
-	/* the offset depends on the time it's for: settle it in a couple of rounds */
-	type = type_at(local - zone.types[0].offset);
-	for (i = 0; i < 3; i++) {
-		t = local - type->offset;
-		if (t < LONG_MIN || t > LONG_MAX)
-			return (time_t)-1;
-		if (type == type_at(t))
-			break;
-		type = type_at(t);
-	}
+}
+
+time_t
+mktime(struct tm *tm)
+{
+	long long t;
+
+	type_for(seconds(tm), &t);
+	if (t < LONG_MIN || t > LONG_MAX)
+		return (time_t)-1;
 	*tm = *localtime(&(time_t){ (time_t)t });
 	return (time_t)t;
+}
+
+/* For strftime's %z: how far east of Greenwich local time is then, in seconds */
+long
+__aux_gmtoff(const struct tm *tm)
+{
+	long long t;
+
+	return type_for(seconds(tm), &t)->offset;
 }

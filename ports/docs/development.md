@@ -122,7 +122,9 @@ these never change once they're up; upload them with
 ## Test scripts
 
 Test scripts run under A/UX's `/bin/sh`, a System V Bourne shell: no `!`, no `$(...)`,
-`test` has no `-h`, `mkdir` no `-p`, and there's no `printf` command.
+`test` has no `-h`, `mkdir` no `-p`, and there's no `printf` command. `cp -r` copies into a
+folder that already exists, and won't make one. `touch` takes a year of two digits and
+reads 01 as 1970, so give a file a date in the 1990s.
 
 To test an interactive program, `ptyrun` (`test/ptyrun.c`, in `/usr/local/bin` for every
 port's test) runs it on one of A/UX's pseudo-terminals and types at it:
@@ -199,6 +201,18 @@ Found from A/UX 3.1's own programs, `/lib/libc_s.a`, `/lib/crt1.o` and
 - **A child's status.** `waitpid` extends a status's 16 bits by their sign, so an exit
   status over 127 makes the whole number negative. libaux's `system` and `pclose`
   return the 16 bits alone, as a caller may take a negative number for an error.
+- **Opening a file by its directory.** A/UX has no `openat`, `fchdir` or `O_NOFOLLOW`.
+  libaux's `open` adds `O_NOFOLLOW`, by checking for a link with `lstat` first, because
+  programs such as patch depend on it to stay inside their own folder. Without it, gnulib
+  defines the flag as 0 and the program follows links without a word. gnulib has
+  replacements for `openat` and `fchdir` that work, but they change to the directory and
+  back for every file, which made `diff -r` take about six times as long.
+  `openat-by-name.patch`, in `patch/` and `diffutils/`, has them use the directory's name
+  instead. Another program that opens many files with gnulib's `openat` will need the same
+  patch.
+- **Commands that programs run.** `ed` and `pr` are in `/bin`. A configure script that looks
+  for them finds macOS's, which may be somewhere else (`/usr/bin/pr`), so name them in
+  `build.sh`, as patch's and diffutils' do.
 - **Manual pages.** A/UX's `man` looks only in `/usr/catman`, for formatted pages. A
   port's, in `/usr/local/man`, are for `nroff -man`. Its pager is `$PAGER`, after `ul`,
   which turns underlining into the terminal's own codes.
@@ -233,7 +247,8 @@ Checked against the libraries of A/UX 3.0, 3.0.1 and 3.1.
   neither. `initfpu` and `__compatmode` are empty in libc (`libbsd.a` and `libposix.a`
   may have others).
 - **What A/UX's libc lacks altogether** (3.1's `libc.a` and `libc_s.a` agree): `atexit`,
-  `strerror`, `strdup`, `snprintf`, `vsnprintf`, `memmove`, `div`, `ldiv`. The POSIX calls
+  `strerror`, `strdup`, `snprintf`, `vsnprintf`, `memmove`, `div`, `ldiv`, `getrlimit` and
+  wide characters (libaux's are the C locale's: each is one byte). The POSIX calls
   (`sigaction`, `sigprocmask`, `tcgetattr`...) are in the static `/lib/libposix.a`, which
   is Apple's code, so libaux's are written on A/UX's system calls and ioctls. It does have
   `_cleanup` (which flushes stdio), `utime`, `fchmod`, `fchown`, `lstat`, `readlink`,

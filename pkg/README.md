@@ -5,9 +5,9 @@ software from package files or over HTTP. A/UX can't use HTTPS, so pkg checks ev
 download against a signed package list instead. Installed packages can be upgraded, checked
 and removed cleanly.
 
-pkg is still at an early stage. The default server has six packages besides pkg itself, all
-from [the ports](../ports/README.md): gzip, mksh, less, gcc, gmake and netsetup. pkg also
-works in A/UX 3.0.1, but nobody has tried it in 3.0.
+pkg is still at an early stage. The default server has eight packages besides pkg itself,
+all from [the ports](../ports/README.md): gzip, mksh, less, patch, diffutils, gcc, gmake and
+netsetup. pkg also works in A/UX 3.0.1, but nobody has tried it in 3.0.
 
 ## Getting pkg
 

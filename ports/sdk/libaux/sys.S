@@ -18,3 +18,8 @@ __aux_gettimeofday:
 1:	move.l	%d0, errno
 	moveq	#-1, %d0
 	rts
+
+	/* The shared library's open, at its address in lib/libc1_s.ld: libaux's has the name */
+	.globl	__aux_open
+__aux_open:
+	jmp	0x47f0215c

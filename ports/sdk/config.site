@@ -33,6 +33,9 @@ gl_cv_func_free_preserves_errno=yes
 gl_cv_func_getcwd_null=yes
 gl_cv_func_strerror_0_works=yes
 
+# libaux's strcasecmp: tolower on each byte, in the C locale, the only one.
+gl_cv_func_strcasecmp_works=yes
+
 # A/UX: open can open directories, and // is /.
 gl_cv_func_open_directory_works=yes
 gl_cv_double_slash_root=no

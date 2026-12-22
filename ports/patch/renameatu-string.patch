@@ -1,0 +1,13 @@
+renameatu.c calls strlen on systems without renameat, but includes string.h only on
+those with it.
+
+--- a/lib/renameatu.c
++++ b/lib/renameatu.c
+@@ -23,6 +23,7 @@
+ 
+ #include <errno.h>
+ #include <stdio.h>
++#include <string.h>
+ #include <sys/stat.h>
+ #include <unistd.h>
+ 

@@ -115,8 +115,10 @@ def main():
     s.bind(('127.0.0.1', 0))
     port = s.getsockname()[1]
     s.close()
+    # No sound: with macOS's display asleep, A/UX stops at a white screen as it starts.
     qemu = subprocess.Popen([
         'qemu-system-m68k', '-M', 'q800', '-m', '64', '-bios', rom, '-display', 'none',
+        '-audio', 'none',
         '-serial', 'file:%s/serial.log' % RUN,
         '-device', 'scsi-hd,scsi-id=0,drive=hd0',
         '-drive', 'file=%s,format=raw,if=none,id=hd0' % disk_path,
