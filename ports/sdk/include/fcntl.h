@@ -1,4 +1,4 @@
-/* A/UX 3's open flags and fcntl. */
+/* A/UX 3's open flags and fcntl. O_NOFOLLOW is libaux's, which its open looks after. */
 #ifndef _FCNTL_H
 #define _FCNTL_H
 
@@ -16,6 +16,7 @@
 #define O_EXCL		0x00000400
 #define O_NONBLOCK	0x00004000
 #define O_NOCTTY	0x00008000
+#define O_NOFOLLOW	0x01000000
 
 #define F_DUPFD		0
 #define F_GETFD		1

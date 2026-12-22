@@ -43,4 +43,7 @@ typedef struct {
 	intmax_t rem;
 } imaxdiv_t;
 
+intmax_t strtoimax(const char *s, char **end, int base);
+uintmax_t strtoumax(const char *s, char **end, int base);
+
 #endif

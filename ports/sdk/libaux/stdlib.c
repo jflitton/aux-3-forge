@@ -2,6 +2,7 @@
  * stdlib functions whose code A/UX keeps in /lib/libc_s.a, not the shared library, and
  * ones its libc lacks.
  */
+#include <inttypes.h>
 #include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -195,4 +196,16 @@ const char *
 getprogname(void)
 {
 	return __progname;
+}
+
+intmax_t
+strtoimax(const char *s, char **end, int base)
+{
+	return strtoll(s, end, base);
+}
+
+uintmax_t
+strtoumax(const char *s, char **end, int base)
+{
+	return strtoull(s, end, base);
 }

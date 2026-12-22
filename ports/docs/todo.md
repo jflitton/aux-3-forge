@@ -20,9 +20,9 @@ learned in [development.md](development.md).
 
 ## libaux
 
-Still missing: strtod, strftime, asctime/ctime, execv/execvp, setvbuf,
-tmpfile/tmpnam, getc/putc as macros (they're functions now), termios (tcgetattr... on
-A/UX's termio ioctls), wide characters beyond the C locale. vim will need several.
+Still missing: strtod, asctime/ctime, setvbuf, tmpfile/tmpnam, getc/putc as macros
+(they're functions now), termios (tcgetattr... on A/UX's termio ioctls), wide characters
+beyond the C locale. vim will need several.
 
 ## A/UX
 
@@ -41,6 +41,8 @@ A/UX's termio ioctls), wide characters beyond the C locale. vim will need severa
 - **Mac characters in less.** It shows bytes over 127 as codes (`<8E>`).
   `LESSCHARDEF=8bcccbcc18b95.b.` has it send them as they are: whether a CommandShell
   window then shows Mac characters is untried.
+- **gdiff on a Mac with 8 MB of memory.** It holds both files in memory, so comparing large
+  files will use virtual memory. How slow that is hasn't been tried.
 - **mksh in CommandShell.** Tested on a pseudo-terminal in QEMU, not yet in a
   CommandShell window: whether its VT102 emulation draws mksh's line editing right, and
   whether its windows have a suspend key (`stty -a`), which pseudo-terminals don't.
@@ -74,4 +76,5 @@ A/UX's termio ioctls), wide characters beyond the C locale. vim will need severa
   `lib/chdir-long.c`) hold `__FILE__`, the whole path of the folder it was built in, so
   the published gzip 1.14-1 names a folder on the machine that built it, and gzip's bytes
   change with where it's built (mksh's and netsetup's don't). `-ffile-prefix-map`, from
-  `aux-cc` for every port, would fix it; gzip would need a 1.14-2.
+  `aux-cc` for every port, would fix it (patch's and diffutils' `build.sh` give it
+  themselves); gzip would need a 1.14-2.

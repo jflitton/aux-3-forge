@@ -5,6 +5,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <inttypes.h>
 #include <langinfo.h>
 #include <limits.h>
 #include <pwd.h>
@@ -14,12 +15,15 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/time.h>
 #include <sys/wait.h>
 #include <termcap.h>
 #include <time.h>
 #include <unistd.h>
+#include <wchar.h>
+#include <wctype.h>
 
 static int failures;
 static volatile int caught;
@@ -61,6 +65,201 @@ fp2_kept(void)
 		clobber_and_jump();
 	__asm__ volatile ("fmove.x %%fp2, %0" : "=f"(after));
 	return after == 2.5;
+}
+
+/* strftime of a time given as Greenwich's, in TZ */
+static int
+formats(time_t t, const char *format, const char *want)
+{
+	char buf[160];
+	size_t n = strftime(buf, sizeof buf, format, localtime(&t));
+
+	if (n == strlen(want) && !strcmp(buf, want))
+		return 1;
+	printf("     %s: got \"%s\", not \"%s\"\n", format, n ? buf : "", want);
+	return 0;
+}
+
+static void
+times_and_names(void)
+{
+	char buf[8];
+	clock_t start;
+	time_t t = 1009843199;	/* 2001-12-31 23:59:59 UTC, a Monday, in ISO week 1 of 2002 */
+	volatile long n;
+
+	setenv("TZ", "GMT0", 1);
+	check(formats(t, "%Y-%m-%d %H:%M:%S %y %C %e", "2001-12-31 23:59:59 01 20 31") &&
+	      formats(t, "%a %A %b %B %h", "Mon Monday Dec December Dec") &&
+	      formats(t, "%I %p %j %u %w %%%n%t", "11 PM 365 1 1 %\n\t"), "strftime");
+	check(formats(t, "%c|%x|%X|%D|%F|%T|%R|%r",
+		      "Mon Dec 31 23:59:59 2001|12/31/01|23:59:59|12/31/01|2001-12-31|"
+		      "23:59:59|23:59|11:59:59 PM"), "  its combinations");
+	check(formats(t, "%G-W%V %g %U %W", "2002-W01 02 52 53") &&
+	      formats(1104537600, "%G-W%V %U %W", "2004-W53 00 00") &&	/* Saturday 2005-01-01 */
+	      formats(1230768000, "%G-W%V", "2009-W01") &&		/* Thursday 2009-01-01 */
+	      formats(1262304000, "%G-W%V", "2009-W53"), "  week numbers");
+	check(formats(t, "%z %Z", "+0000 GMT"), "  %z and %Z in Greenwich");
+	setenv("TZ", "PST8PDT", 1);
+	check(formats(646790400, "%H %z %Z", "17 -0700 PDT") &&
+	      formats(631152000, "%H %z %Z", "16 -0800 PST"), "  in California, summer and winter");
+	setenv("TZ", "IST-5:30", 1);
+	check(formats(0, "%H:%M %z", "05:30 +0530"), "  east of Greenwich, by half an hour");
+	check(strftime(buf, 5, "%Y", gmtime(&t)) == 4 && strftime(buf, 4, "%Y", gmtime(&t)) == 0,
+	      "  0 when it doesn't fit");
+	check(!strcmp(nl_langinfo(MON_12), "December") && !strcmp(nl_langinfo(ABDAY_1), "Sun") &&
+	      !strcmp(nl_langinfo(999), ""), "nl_langinfo: names of months and days");
+
+	start = clock();
+	for (n = 0; n < 20000000; n++)
+		;
+	check(start >= 0 && clock() > start, "clock counts CPU time");
+	check(strtoimax("-9000000000", NULL, 10) == -9000000000LL &&
+	      strtoumax("18446744073709551615", NULL, 10) == UINTMAX_MAX, "strtoimax, strtoumax");
+}
+
+/* What a child that runs this name says, and its exit status */
+static int
+runs(int (*exec)(const char *, char *const *), const char *name, const char *want, int code)
+{
+	char *argv[] = { "zero", "one two", "three", NULL }, buf[80];
+	int fds[2], status, n = 0, r;
+	pid_t pid;
+
+	pipe(fds);
+	if ((pid = fork()) == 0) {
+		dup2(fds[1], 1);
+		close(fds[0]);
+		close(fds[1]);
+		exec(name, argv);
+		_exit(errno == ENOENT ? 100 : errno == EACCES ? 101 : 102);
+	}
+	close(fds[1]);
+	while ((r = read(fds[0], buf + n, sizeof buf - 1 - n)) > 0)
+		n += r;
+	close(fds[0]);
+	buf[n] = '\0';
+	waitpid(pid, &status, 0);
+	if (!strcmp(buf, want) && WIFEXITED(status) && WEXITSTATUS(status) == code)
+		return 1;
+	printf("     %s: said \"%s\", status %x\n", name, buf, status & 0xffff);
+	return 0;
+}
+
+static void
+script(const char *path, const char *text, int mode)
+{
+	int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+
+	write(fd, text, strlen(text));
+	close(fd);
+	chmod(path, mode);
+}
+
+static void
+programs(void)
+{
+	char *path = strdup(getenv("PATH"));
+	struct rlimit limit;
+
+	mkdir("/tmp/sdk1", 0755);
+	mkdir("/tmp/sdk2", 0755);
+	script("/tmp/sdk1/both", "echo not to be run\n", 0644);
+	script("/tmp/sdk2/both", "echo $1/$2/$#; exit 5\n", 0755);
+	script("/tmp/sdk1/no", "echo not to be run\n", 0644);
+	check(runs(execv, "/bin/echo", "one two three\n", 0), "execv");
+	check(runs(execv, "echo", "", 100), "  doesn't look in PATH");
+	setenv("PATH", "/no/such/dir:/tmp/sdk1:/tmp/sdk2:/bin", 1);
+	check(runs(execvp, "echo", "one two three\n", 0), "execvp looks in PATH");
+	check(runs(execvp, "both", "one two/three/2\n", 5),
+	      "  passes over a file it may not run, and gives a script to sh");
+	check(runs(execvp, "/tmp/sdk2/both", "one two/three/2\n", 5), "  a whole path");
+	check(runs(execvp, "nosuch", "", 100), "  ENOENT if there's none");
+	check(runs(execvp, "no", "", 101), "  EACCES if there's only one it may not run");
+	setenv("PATH", path, 1);
+	free(path);
+	remove("/tmp/sdk1/both");
+	remove("/tmp/sdk1/no");
+	remove("/tmp/sdk2/both");
+	rmdir("/tmp/sdk1");
+	rmdir("/tmp/sdk2");
+
+	check(getrlimit(RLIMIT_NOFILE, &limit) == 0 && limit.rlim_cur == getdtablesize() &&
+	      limit.rlim_cur >= 20, "getrlimit: open files");
+	check(getrlimit(RLIMIT_FSIZE, &limit) == 0 && limit.rlim_cur >= 1024 * 1024,
+	      "  a file's size");
+	check(getrlimit(99, &limit) == -1 && errno == EINVAL, "  EINVAL for what there isn't");
+}
+
+/* open(path, flags) gives errno want, or 0 if it opens; a file it makes is removed */
+static int
+opens(const char *path, int flags, int want)
+{
+	int fd = open(path, flags, 0644), got = fd < 0 ? errno : 0;
+
+	if (fd >= 0) {
+		if (fcntl(fd, F_GETFL, 0) & O_NOFOLLOW)
+			printf("     the kernel was given O_NOFOLLOW\n");
+		close(fd);
+	}
+	if (got != want)
+		printf("     %s: errno %d, not %d\n", path, got, want);
+	return got == want;
+}
+
+static void
+links(void)
+{
+	mkdir("/tmp/sdkd", 0755);
+	script("/tmp/sdkd/file", "text", 0644);
+	symlink("file", "/tmp/sdkd/link");
+	symlink("nowhere", "/tmp/sdkd/dangling");
+	symlink("sdkd", "/tmp/sdkl");
+	check(opens("/tmp/sdkd/link", O_RDONLY, 0) &&
+	      opens("/tmp/sdkd/link", O_RDONLY | O_NOFOLLOW, ELOOP), "O_NOFOLLOW refuses a link");
+	check(opens("/tmp/sdkl", O_RDONLY | O_NOFOLLOW, ELOOP), "  and one to a directory");
+	check(opens("/tmp/sdkd/dangling", O_WRONLY | O_CREAT | O_NOFOLLOW, ELOOP) &&
+	      access("/tmp/sdkd/nowhere", F_OK) == -1, "  and makes no file through one");
+	check(opens("/tmp/sdkd/file", O_RDONLY | O_NOFOLLOW, 0) &&
+	      opens("/tmp/sdkl/file", O_RDONLY | O_NOFOLLOW, 0) &&
+	      opens("/tmp/sdkd/new", O_WRONLY | O_CREAT | O_NOFOLLOW, 0) &&
+	      opens("/tmp/sdkd/none", O_RDONLY | O_NOFOLLOW, ENOENT),
+	      "  but opens a file, through a linked directory too, and makes one");
+	remove("/tmp/sdkl");
+	remove("/tmp/sdkd/link");
+	remove("/tmp/sdkd/dangling");
+	remove("/tmp/sdkd/file");
+	remove("/tmp/sdkd/new");
+	check(rmdir("/tmp/sdkd") == 0, "  and nothing else was made");
+}
+
+static void
+wide(void)
+{
+	static const wchar_t abc[] = { 'a', 'b', 'c', 0 };
+	const wchar_t *from = abc;
+	const char *s = "a\351c";
+	wchar_t w[8];
+	mbstate_t state;
+	char buf[8];
+
+	memset(&state, 0, sizeof state);
+	check(mbrtowc(w, s + 1, 2, &state) == 1 && w[0] == 0351 && mbsinit(&state),
+	      "mbrtowc: a byte is a character");
+	check(mbrtowc(w, "", 1, &state) == 0 && mbrtowc(w, s, 0, &state) == (size_t)-2,
+	      "  a NUL, and nothing");
+	check(mbsrtowcs(w, &s, 8, &state) == 3 && !s && w[1] == 0351 && w[3] == 0, "mbsrtowcs");
+	check(wcsrtombs(buf, &from, 8, &state) == 3 && !from && !strcmp(buf, "abc"), "wcsrtombs");
+	check(wcrtomb(buf, 0x20ac, &state) == (size_t)-1, "wcrtomb refuses what isn't a byte");
+	check(wcslen(wcscat(wcscpy(w, abc), abc)) == 6 && !wcsncmp(w + 3, abc, 3) &&
+	      wcscmp(w, abc) > 0 && wcschr(w, 'c') == w + 2 && !wcschr(w, 'z'),
+	      "wcslen, wcscpy, wcscat, wcscmp, wcschr");
+	check(wcwidth('a') == 1 && wcwidth('\n') == -1 && wcswidth(abc, 9) == 3, "wcwidth");
+	check(btowc(0351) == 0351 && btowc(EOF) == WEOF && wctob(0x20ac) == EOF, "btowc, wctob");
+	check(iswalpha('q') && !iswalpha('1') && !iswalpha(0x20ac) && !iswalpha(WEOF) &&
+	      towupper('q') == 'Q' && towlower('Q') == 'q', "iswalpha, towupper, towlower");
+	check(iswctype('7', wctype("digit")) && !iswctype('x', wctype("digit")) &&
+	      wctype("nosuch") == 0 && !iswctype('x', 0), "wctype, iswctype");
 }
 
 /* tputs's output, which put collects */
@@ -233,7 +432,8 @@ main(void)
 	printf("     localtime: %d-%02d-%02d %02d:%02d dst %d %s/%s\n", tm->tm_year + 1900,
 	       tm->tm_mon + 1, tm->tm_mday, tm->tm_hour, tm->tm_min, tm->tm_isdst, tzname[0],
 	       tzname[1]);
-	check(tm->tm_hour == 17 && tm->tm_isdst == 1, "localtime: PDT in July 1990");
+	check(tm->tm_hour == 17 && tm->tm_isdst == 1 && !strcmp(tzname[0], "PST") &&
+	      !strcmp(tzname[1], "PDT") && timezone == 8 * 3600L, "localtime: PDT in July 1990");
 	copy = *tm;
 	back = mktime(&copy);
 	check(back == 646790400, "mktime inverts localtime");
@@ -319,7 +519,11 @@ main(void)
 	check(tcgetpgrp(fd) == -1, "tcgetpgrp of a file that isn't a terminal");
 	close(fd);
 	check(!strcmp(nl_langinfo(CODESET), "US-ASCII"), "nl_langinfo: the C locale's codeset");
+	times_and_names();
+	wide();
 	processes();
+	programs();
+	links();
 	terminal();
 	return failures;
 }
