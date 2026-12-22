@@ -1,0 +1,44 @@
+Vim's own patch 6.4.008
+Problem:    Hang in search for 'hlsearch' highlighting. (Yukihiro Nakadaira)
+Solution:   Skip over (multi-byte) character instead of single byte.
+Files:	    src/screen.c
+https://ftp.nluug.nl/pub/vim/patches/6.4/6.4.008
+
+--- a/src/screen.c
++++ b/src/screen.c
+@@ -5803,12 +5803,22 @@
+ 		|| (shl->rm.endpos[0].lnum == 0
+ 		    && shl->rm.endpos[0].col == shl->rm.startpos[0].col))
+ 	{
+-	    matchcol = shl->rm.startpos[0].col + 1;
+-	    if (ml_get_buf(shl->buf, lnum, FALSE)[matchcol - 1] == NUL)
++	    char_u	*ml;
++
++	    matchcol = shl->rm.startpos[0].col;
++	    ml = ml_get_buf(shl->buf, lnum, FALSE) + matchcol;
++	    if (*ml == NUL)
+ 	    {
++		++matchcol;
+ 		shl->lnum = 0;
+ 		break;
+ 	    }
++#ifdef FEAT_MBYTE
++	    if (has_mbyte)
++		matchcol += mb_ptr2len_check(ml);
++	    else
++#endif
++		++matchcol;
+ 	}
+ 	else
+ 	    matchcol = shl->rm.endpos[0].col;
+--- a/src/version.c
++++ b/src/version.c
+@@ -642,6 +642,8 @@
+ static int included_patches[] =
+ {   /* Add new patch number below this line */
+ /**/
++    8,
++/**/
+     7,
+ /**/
+     6,

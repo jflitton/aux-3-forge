@@ -1,0 +1,5 @@
+" Settings for everyone who uses vim on this machine. Your own go in ~/.vimrc, which vim
+" reads after this file.
+
+" work as vim does, not as strictly like vi as it can
+set nocompatible

@@ -1,0 +1,30 @@
+Vim's own patch 6.4.004
+Problem:    "go" does not work correctly in combination with 'virtualedit'.
+	    (Alojz Motesicky)
+Solution:   Reset the "coladd" field.
+Files:	    src/memline.c
+https://ftp.nluug.nl/pub/vim/patches/6.4/6.4.004
+
+--- a/src/memline.c
++++ b/src/memline.c
+@@ -4368,6 +4368,9 @@
+     {
+ 	curwin->w_cursor.lnum = lnum;
+ 	curwin->w_cursor.col = (colnr_T)boff;
++# ifdef FEAT_VIRTUALEDIT
++	curwin->w_cursor.coladd = 0;
++# endif
+ 	curwin->w_set_curswant = TRUE;
+     }
+     check_cursor();
+--- a/src/version.c
++++ b/src/version.c
+@@ -642,6 +642,8 @@
+ static int included_patches[] =
+ {   /* Add new patch number below this line */
+ /**/
++    4,
++/**/
+     3,
+ /**/
+     2,

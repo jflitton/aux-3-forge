@@ -1,0 +1,96 @@
+vim's configure finds out about the system by running test programs, and stops when it
+can't, as when cross-compiling. These are the answers for A/UX and libaux.
+
+--- a/src/auto/configure
++++ b/src/auto/configure
+@@ -1163,8 +1163,7 @@
+ fi
+ 
+ if test "$cross_compiling" = yes; then
+-  { echo "configure: error: cannot compile a simple program, check CC and CFLAGS
+-  (cross compiling doesn't work)" 1>&2; exit 1; }
++  :
+ fi
+ 
+ test "$GCC" = yes && CPP_MM=M; 
+@@ -5258,7 +5257,7 @@
+ echo $ac_n "checking quality of toupper""... $ac_c" 1>&6
+ echo "configure:5260: checking quality of toupper" >&5
+ if test "$cross_compiling" = yes; then
+-  { echo "configure: error: failed to compile test program" 1>&2; exit 1; }
++  echo "$ac_t""good" 1>&6
+ else
+   cat > conftest.$ac_ext <<EOF
+ #line 5265 "configure"
+@@ -6419,7 +6418,7 @@
+   echo $ac_n "checking whether we talk terminfo""... $ac_c" 1>&6
+ echo "configure:6421: checking whether we talk terminfo" >&5
+   if test "$cross_compiling" = yes; then
+-  { echo "configure: error: failed to compile test program." 1>&2; exit 1; }
++  echo "$ac_t""no -- we are in termcap land" 1>&6
+ else
+   cat > conftest.$ac_ext <<EOF
+ #line 6426 "configure"
+@@ -6454,7 +6453,7 @@
+   echo $ac_n "checking what tgetent() returns for an unknown terminal""... $ac_c" 1>&6
+ echo "configure:6456: checking what tgetent() returns for an unknown terminal" >&5
+   if test "$cross_compiling" = yes; then
+-  { echo "configure: error: failed to compile test program." 1>&2; exit 1; }
++  echo "$ac_t""zero" 1>&6; echo "#define TGETENT_ZERO_ERR 0" >> confdefs.h
+ else
+   cat > conftest.$ac_ext <<EOF
+ #line 6461 "configure"
+@@ -6739,7 +6738,7 @@
+ echo "configure:6740: checking default tty permissions/group" >&5
+ rm -f conftest_grp
+ if test "$cross_compiling" = yes; then
+-  { echo "configure: error: failed to compile test program" 1>&2; exit 1; }
++  echo "$ac_t""ptys are world accessable" 1>&6
+ else
+   cat > conftest.$ac_ext <<EOF
+ #line 6746 "configure"
+@@ -6893,7 +6892,7 @@
+ echo $ac_n "checking getcwd implementation""... $ac_c" 1>&6
+ echo "configure:6895: checking getcwd implementation" >&5
+ if test "$cross_compiling" = yes; then
+-  { echo "configure: error: failed to compile test program" 1>&2; exit 1; }
++  echo "$ac_t""it is usable" 1>&6
+ else
+   cat > conftest.$ac_ext <<EOF
+ #line 6900 "configure"
+@@ -7018,7 +7017,7 @@
+ echo $ac_n "checking whether stat() ignores a trailing slash""... $ac_c" 1>&6
+ echo "configure:7020: checking whether stat() ignores a trailing slash" >&5
+ if test "$cross_compiling" = yes; then
+-  { echo "configure: error: failed to compile test program" 1>&2; exit 1; }
++  echo "$ac_t""no" 1>&6
+ else
+   cat > conftest.$ac_ext <<EOF
+ #line 7025 "configure"
+@@ -7418,7 +7417,7 @@
+ echo $ac_n "checking for vsnprintf()""... $ac_c" 1>&6
+ echo "configure:7420: checking for vsnprintf()" >&5
+ if test "$cross_compiling" = yes; then
+-  { echo "configure: error: failed to compile test program" 1>&2; exit 1; }
++  echo "$ac_t""yes" 1>&6; echo "#define HAVE_VSNPRINTF 1" >> confdefs.h
+ else
+   cat > conftest.$ac_ext <<EOF
+ #line 7425 "configure"
+@@ -7578,7 +7577,7 @@
+   echo $ac_n "(cached) $ac_c" 1>&6
+ else
+   if test "$cross_compiling" = yes; then
+-  { echo "configure: error: failed to compile test program" 1>&2; exit 1; }
++  ac_cv_sizeof_int=4
+ else
+   cat > conftest.$ac_ext <<EOF
+ #line 7585 "configure"
+@@ -7630,7 +7629,7 @@
+ 
+ 
+ if test "$cross_compiling" = yes; then
+-  { echo "configure: error: failed to compile test program" 1>&2; exit 1; }
++  echo "$ac_t""memmove does" 1>&6; echo "#define USEMEMMOVE 1" >> confdefs.h
+ else
+   cat > conftest.$ac_ext <<EOF
+ #line 7637 "configure"

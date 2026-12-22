@@ -1,0 +1,31 @@
+Vim's own patch 6.4.005
+Problem:    When truncating a message with multi-byte characters the '<' may
+	    be written before the buffer. (Pawel S. Veselov)
+Solution:   Don't write the '<' when there is sufficient room.
+Files:	    src/message.c
+https://ftp.nluug.nl/pub/vim/patches/6.4/6.4.005
+
+--- a/src/message.c
++++ b/src/message.c
+@@ -718,6 +718,10 @@
+ 	{
+ 	    int	size = vim_strsize(s);
+ 
++	    /* There may be room anyway when there are multibyte chars. */
++	    if (size <= room)
++		return s;
++
+ 	    for (n = 0; size >= room; )
+ 	    {
+ 		size -= (*mb_ptr2cells)(s + n);
+--- a/src/version.c
++++ b/src/version.c
+@@ -642,6 +642,8 @@
+ static int included_patches[] =
+ {   /* Add new patch number below this line */
+ /**/
++    5,
++/**/
+     4,
+ /**/
+     3,

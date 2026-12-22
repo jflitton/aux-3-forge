@@ -18,9 +18,13 @@ learned in [development.md](development.md).
 
 ## libaux
 
-Still missing: strtod, asctime/ctime, setvbuf, tmpfile/tmpnam, getc/putc as macros
-(they're functions now), termios (tcgetattr... on A/UX's termio ioctls), wide characters
-beyond the C locale. vim will need several.
+Still missing: strtod, setvbuf, tmpfile/tmpnam, scanf and fscanf (it has sscanf), rand and
+srand, `grp.h`, getc/putc as macros (they're functions now), termios (tcgetattr... on A/UX's
+termio ioctls), most of `math.h`, wide characters beyond the C locale.
+
+`malloc` keeps its free blocks in one list and walks it from the start. A program that frees
+and allocates thousands of small blocks can spend most of its time there. vim 6.4 doesn't,
+but newer releases of vim would. Lists by size would fix it.
 
 ## A/UX
 
@@ -32,7 +36,11 @@ beyond the C locale. vim will need several.
 
 ## Ports
 
-- **vim**, next.
+- **vim in CommandShell**, and on a real Mac. Tested on a pseudo-terminal as `mac2cs`, not
+  yet in a CommandShell window: whether its arrow and Delete keys work there, how fast it
+  draws, and whether it notices when the window changes size.
+- **Mac characters in vim**, such as accented letters in a Mac text file: how it shows them in
+  a CommandShell window is untried.
 - **less in CommandShell**, and on a real Mac. Tested on a pseudo-terminal as `mac2cs`, not
   yet in a CommandShell window: whether its arrow keys reach less, and how fast it scrolls
   back.

@@ -66,3 +66,10 @@ remove(const char *path)
 		return rmdir(path);
 	return -1;
 }
+
+void
+rewind(FILE *f)
+{
+	fseek(f, 0L, SEEK_SET);
+	clearerr(f);
+}

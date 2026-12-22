@@ -1,0 +1,30 @@
+Vim's own patch 6.4.007
+Problem:    Crash when expanding a file name argument in backticks. (Adri
+	    Verhoef)
+Solution:   Check for the NUL after the expansion result.
+Files:	    src/os_unix.c
+https://ftp.nluug.nl/pub/vim/patches/6.4/6.4.007
+
+--- a/src/os_unix.c
++++ b/src/os_unix.c
+@@ -5051,7 +5051,8 @@
+ 	/* Space or NL separates */
+ 	if (shell_style == STYLE_ECHO || shell_style == STYLE_BT)
+ 	{
+-	    while (!(shell_style == STYLE_ECHO && *p == ' ') && *p != '\n')
++	    while (!(shell_style == STYLE_ECHO && *p == ' ')
++						   && *p != '\n' && *p != NUL)
+ 		++p;
+ 	    if (p == buffer + len)		/* last entry */
+ 		*p = NUL;
+--- a/src/version.c
++++ b/src/version.c
+@@ -642,6 +642,8 @@
+ static int included_patches[] =
+ {   /* Add new patch number below this line */
+ /**/
++    7,
++/**/
+     6,
+ /**/
+     5,

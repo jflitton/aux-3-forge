@@ -1,6 +1,6 @@
 /*
- * A/UX 3's unistd.h: what the shared library has, and libaux's additions (dup2, execv,
- * execvp, getcwd, sleep, tcgetpgrp, tcsetpgrp).
+ * A/UX 3's unistd.h: what the shared library has, and libaux's additions (dup2, execl,
+ * execv, execvp, getcwd, gethostname, sleep, tcgetpgrp, tcsetpgrp).
  */
 #ifndef _UNISTD_H
 #define _UNISTD_H
@@ -42,6 +42,7 @@ int chroot(const char *path);
 int close(int fd);
 int dup(int fd);
 int dup2(int fd, int fd2);
+int execl(const char *path, const char *arg, ...) __attribute__((sentinel));
 int execv(const char *path, char *const argv[]);
 int execvp(const char *name, char *const argv[]);
 int execve(const char *path, char *const argv[], char *const envp[]);
@@ -56,6 +57,7 @@ gid_t getegid(void);
 uid_t geteuid(void);
 gid_t getgid(void);
 int getgroups(int n, gid_t groups[]);
+int gethostname(char *name, size_t size);
 int getopt(int argc, char *const argv[], const char *options);
 pid_t getpgrp(void);
 pid_t getpid(void);

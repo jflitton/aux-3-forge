@@ -19,6 +19,18 @@ __aux_gettimeofday:
 	moveq	#-1, %d0
 	rts
 
+	/* The host's name: A/UX's libc has this in libc.a, and not in the shared library. A
+	   name that fills the buffer comes without a NUL. */
+	.globl	gethostname
+gethostname:
+	movea.l	4(%sp), %a0
+	move.l	8(%sp), %d1
+	moveq	#74, %d0
+	trap	#15
+	bcs.s	1b
+	moveq	#0, %d0
+	rts
+
 	/* The shared library's open, at its address in lib/libc1_s.ld: libaux's has the name */
 	.globl	__aux_open
 __aux_open:

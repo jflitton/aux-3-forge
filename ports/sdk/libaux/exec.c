@@ -1,5 +1,6 @@
-/* execv and execvp, on the system's execve. */
+/* execl, execv and execvp, on the system's execve. */
 #include <errno.h>
+#include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -8,6 +9,28 @@ int
 execv(const char *path, char *const argv[])
 {
 	return execve(path, argv, environ);
+}
+
+int
+execl(const char *path, const char *arg, ...)
+{
+	va_list ap;
+	int n = 1, i;
+
+	va_start(ap, arg);
+	while (arg && va_arg(ap, char *))
+		n++;
+	va_end(ap);
+	{
+		char *argv[n + 1];
+
+		argv[0] = (char *)arg;
+		va_start(ap, arg);
+		for (i = 1; i <= n; i++)
+			argv[i] = arg ? va_arg(ap, char *) : NULL;
+		va_end(ap);
+		return execve(path, argv, environ);
+	}
 }
 
 /* A file the kernel can't run is a script for the shell. */
