@@ -4,15 +4,16 @@ Software for A/UX 3, Apple's Unix for 68k Macs, packaged for [pkg](../pkg/README
 A/UX's package manager: programs cross-compiled on macOS, and 1990s builds from the A/UX
 archives, repackaged. This is the `ports/` folder of aux-3-forge.
 
-**Status:** early. Five ports, built and tested in A/UX 3.1 and 3.0.1, all on pkg's
-server (`pkg install gzip`), the GPL ones with their source beside them. gzip 1.14 and
-mksh R59c are cross-compiled; gcc 2.7.2 and GNU make 3.74 are builds from the jagubox
-archive; netsetup is a program of our own. less and vim are next.
+**Status:** early. Six ports, built and tested in A/UX 3.1 and 3.0.1, all on pkg's
+server (`pkg install gzip`), the GPL ones with their source beside them. gzip 1.14, mksh
+R59c and less 394 are cross-compiled; gcc 2.7.2 and GNU make 3.74 are builds from the
+jagubox archive; netsetup is a program of our own. vim is next.
 
 | Port | Version | What's in the package |
 |---|---|---|
 | gzip | 1.14 | `gzip`, `gunzip` and `zcat`, and their manual pages. Not gzip's shell scripts (`zgrep`, `zdiff`, `zmore`...), which need a newer shell than A/UX's |
 | mksh | R59c | `mksh`, the MirBSD Korn shell, and its manual page: line editing with the arrow keys, tab completion, history and job control, which A/UX's `/bin/sh` lacks |
+| less | 394 | `less`, which shows a file or a command's output a screen at a time and goes back as well as forward, with `lesskey` (sets its keys), `lessecho` (which it uses for file names) and their manual pages |
 | gcc | 2.7.2 | `gcc`, the GNU C compiler, with its preprocessor, GNU's assembler and its runtime libraries: Jim Jagielski's build for A/UX, of December 1995. C only |
 | gmake | 3.74 | `gmake`, GNU make, and its manual page: the jagubox archive's build, of June 1996. A/UX's own `make` stays `make` |
 | netsetup | 1.0 | Sets up a network interface by DHCP or by hand, `dhcpc` gets and keeps DHCP leases |
@@ -30,6 +31,28 @@ in: CommandShell starts the shell you had when you logged in. (Installing mksh a
 `/etc/shells`, which `chsh` needs; it takes pkg 0.3 or later.) Leave root's shell as
 `/bin/sh`. pkg won't remove mksh while it's someone's login shell; `chsh yourname` puts
 yours back to `/bin/sh`.
+
+### less
+
+`less file`, or `command | less`. Space goes forward a screen and `b` back; `/` searches,
+`G` goes to the end, `h` lists every key and `q` quits. To read A/UX's manual pages with
+it, put these lines in `~/.profile`, or in `~/.mkshrc` for mksh:
+
+    PAGER='less -R'
+    export PAGER
+
+A/UX's `man` finds only the pages in `/usr/catman`, so `man less` doesn't work. This does:
+
+    nroff -man /usr/local/man/man1/less.1 | less
+
+A file with characters that aren't ASCII, such as a Mac text file with accented letters,
+"may be a binary file": answer `y` to see it, with those characters as codes (`<8E>`).
+`less -r` sends them to the screen as they are.
+
+This is less 394, of November 2005, as later releases are slower at searching: in A/UX,
+the newest, less 710, takes about five times as long to search a large file as less 290
+of 1995, and 394 about twice. It has one fix from a later release, for CVE-2024-32487,
+where a file's name could run a command.
 
 ### gcc
 
@@ -85,9 +108,10 @@ library, `/shlib/libc1_s`, whose entry points are at the same addresses in A/UX 
 3.0.1 and 3.1. A program holds only those addresses, not the library's code, so no Apple
 code goes into it. That library is the core of libc (stdio, strings, system calls);
 libaux, ours, has the rest, such as `malloc`, the time functions, a printf with C99's
-conversions and the POSIX signal calls, and is linked into each program. Programs aren't
-changed to suit A/UX: our headers describe it, and `./configure --host=m68k-apple-aux3.1`
-works.
+conversions and the POSIX signal calls, and is linked into each program. A termcap
+library, also ours, reads A/UX's `/etc/termcap` for programs that draw on the screen.
+Programs aren't changed to suit A/UX: our headers describe it, and `./configure
+--host=m68k-apple-aux3.1` works.
 
 gcc and gmake are builds from the 1990s, from Jim Jagielski's A/UX archive (jagubox),
 repackaged as they are: the port names the archive's file by URL and SHA-256 and copies
@@ -106,8 +130,8 @@ In `ports/`:
 
 | Path | What |
 |---|---|
-| `sdk/` | The headers, libaux, the startup code, the linker scripts with the shared library's addresses, `aux-cc` and the tools that make an A/UX program |
-| `NAME/` | One per program (`gzip/`, `mksh/`, `gcc/`, `gmake/`, `netsetup/`): where its source or binary comes from, with its SHA-256; any patches; how it's built and tested; its `+PKG` |
+| `sdk/` | The headers, libaux, a termcap library, the startup code, the linker scripts with the shared library's addresses, `aux-cc` and the tools that make an A/UX program |
+| `NAME/` | One per program (`gzip/`, `mksh/`, `less/`, `gcc/`, `gmake/`, `netsetup/`): where its source or binary comes from, with its SHA-256; any patches; how it's built and tested; its `+PKG` |
 | `test/` | Programs that test the SDK in A/UX, and `toolchain.sh`, in which the gcc, gmake and gzip packages build gzip 1.3.5 in A/UX (`make test-toolchain`) |
 | `docs/` | [development.md](docs/development.md), [todo.md](docs/todo.md), [prior-art.md](docs/prior-art.md) |
 

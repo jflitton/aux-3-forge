@@ -4,8 +4,8 @@ The missing package manager for A/UX 3.1, Apple's Unix for 68k Macs. It can inst
 package files or via http. A/UX can't use HTTPS, so pkg checks every download against 
 a signed package list instead. Installed packages can be upgraded, checked and removed cleanly.
 
-**Status:** early. The default server has pkg itself and, so far, five other packages,
-gzip, mksh, gcc, gmake and netsetup, from [the ports](../ports/README.md). pkg's tests
+**Status:** early. The default server has pkg itself and, so far, six other packages,
+gzip, mksh, less, gcc, gmake and netsetup, from [the ports](../ports/README.md). pkg's tests
 pass in A/UX 3.0.1 too; A/UX 3.0 hasn't been tried.
 
 ## Getting pkg

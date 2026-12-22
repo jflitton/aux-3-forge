@@ -29,9 +29,10 @@ export AUX_DISK AUX_ROM
 
 CRT0 = build/sdk/crt/crt0.o
 LIBAUX_SRC = init stdio stdio-extra printf ctype malloc malloc-a0 exit string stdlib \
-	signal unistd locale time env sys setjmp pwd ssp mman
+	signal unistd locale time env sys setjmp pwd ssp mman process
 LIBAUX = build/sdk/libaux.a
-SDK = $(CRT0) $(LIBAUX) sdk/lib/aux.ld sdk/lib/libc1_s.ld sdk/tools/elf2aout.py
+LIBTERMCAP = build/sdk/libtermcap.a
+SDK = $(CRT0) $(LIBAUX) $(LIBTERMCAP) sdk/lib/aux.ld sdk/lib/libc1_s.ld sdk/tools/elf2aout.py
 TESTS = build/test/hello build/test/sdk
 PTYRUN = build/test/ptyrun
 
@@ -51,8 +52,12 @@ $(LIBAUX): $(LIBAUX_SRC:%=build/sdk/libaux/%.o)
 	rm -f $@
 	$(AR) rcs $@ $^
 
+$(LIBTERMCAP): build/sdk/libtermcap/termcap.o
+	rm -f $@
+	$(AR) rcs $@ $^
+
 build/test/%.elf: build/test/%.o $(SDK)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(CRT0) $< $(LIBAUX) -lgcc
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(CRT0) $< $(LIBTERMCAP) $(LIBAUX) -lgcc
 
 build/test/%: build/test/%.elf sdk/tools/elf2aout.py
 	$(PYTHON) sdk/tools/elf2aout.py $< $@

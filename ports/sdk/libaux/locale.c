@@ -1,4 +1,5 @@
 /* The C locale, the only one: A/UX's libc has no setlocale. */
+#include <langinfo.h>
 #include <locale.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,6 +19,12 @@ localeconv(void)
 				  127, 127, 127, 127, 127, 127, 127, 127 };
 
 	return &c;
+}
+
+char *
+nl_langinfo(nl_item item)
+{
+	return item == CODESET ? "US-ASCII" : item == RADIXCHAR ? "." : "";
 }
 
 /* Multibyte characters in the C locale: one byte each. */

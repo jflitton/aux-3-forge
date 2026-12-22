@@ -1,0 +1,6 @@
+format 1
+name less
+version 394-1
+summary Shows a file or a command's output a screen at a time, backwards as well as forwards
+url https://www.greenwoodsoftware.com/less/
+license GPL-2.0-or-later
