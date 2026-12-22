@@ -8,8 +8,7 @@ There are three parts:
 - `make-disk.sh` patches an A/UX 3.1 disk image to add support for more Macs, Wi-Fi
   networking through a BlueSCSI or ZuluSCSI, and a few other things.
 - [pkg](pkg/README.md) is a package manager that runs in A/UX.
-- [ports](ports/README.md) has the software you can install with pkg. So far that's gzip,
-  less, mksh, GCC (C only), GNU make and a network setup tool.
+- [ports](ports/README.md) has the software you can install with pkg.
 
 You'll need your own copy of A/UX. There's no Apple software in this repo.
 
