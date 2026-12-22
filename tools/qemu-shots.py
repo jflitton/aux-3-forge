@@ -15,8 +15,10 @@ def main():
     secs, step = int(secs), int(step)
     port = int(sys.argv[6]) if len(sys.argv) > 6 else 45454
     os.makedirs(outdir, exist_ok=True)
+    # No sound: with macOS's display asleep, A/UX stops at a white screen as it starts.
     p = subprocess.Popen(['qemu-system-m68k', '-M', 'q800', '-m', '64', '-bios', rom,
-                          '-display', 'none', '-serial', 'file:%s/serial.log' % outdir,
+                          '-display', 'none', '-audio', 'none',
+                          '-serial', 'file:%s/serial.log' % outdir,
                           '-device', 'scsi-hd,scsi-id=0,drive=hd0',
                           '-drive', 'file=%s,format=qcow2,if=none,id=hd0' % disk,
                           '-monitor', 'tcp:127.0.0.1:%d,server,nowait' % port])
