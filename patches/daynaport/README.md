@@ -1,46 +1,57 @@
 # DaynaPORT
 
-`--daynaport` · A/UX 3.1 · Tested on the Quadra 605 and LC III
+This patch gives A/UX a driver for the DaynaPORT SCSI network adapter. BlueSCSI and ZuluSCSI
+devices with Wi-Fi can act as a DaynaPORT, so with one of those you can use TCP/IP programs
+such as `ping`, `telnet` and `ftp` over Wi-Fi, at about 120 KB/s. If the Mac doesn't have an
+adapter, the driver does nothing.
 
-A driver for the DaynaPORT SCSI network adapter, which a BlueSCSI or ZuluSCSI with Wi-Fi
-emulates.
-It gives A/UX TCP/IP networking (`ping`, `telnet`, `ftp`) at about 120 KB/s, and does
-nothing if there's no adapter.
+## Making the disk
 
-## Network settings
+Add `--daynaport` when you run `make-disk.sh`, along with any other patches you want:
 
-Optional. Leave them out and the Mac gets its address by DHCP from your router, as other
-computers do.
+    ./make-disk.sh AUX_3_1_1GB_Use_In_Shoebill.zip HD0_AUX.hda --daynaport
 
-| Option | Default |
+Your router gives the Mac an address by DHCP, as it does for other computers. If you'd
+rather set the address yourself, use these options:
+
+| Option | If you leave it out |
 |---|---|
-| `--ip ADDRESS` | none |
+| `--ip ADDRESS` | The Mac uses DHCP |
 | `--netmask MASK` | `255.255.255.0` |
-| `--gateway ADDRESS` | the IP address ending in `.1` |
-| `--dns ADDRESS` | the gateway |
+| `--gateway ADDRESS` | The IP address with `.1` at the end |
+| `--dns ADDRESS` | The same as the gateway |
 
 ## Setting up Wi-Fi
 
-Turn on the DaynaPORT emulation and Wi-Fi as your device's guide describes:
-[BlueSCSI](https://bluescsi.com/docs/WiFi-DaynaPORT) or
-[ZuluSCSI](https://github.com/ZuluSCSI/ZuluSCSI-firmware/wiki/WiFi-DaynaPORT-Ethernet-emulation-for-Classic-Mac-OS).
-Skip the guides' Mac OS software steps (MacTCP, Open Transport); under A/UX, this patch
-does that job.
+Turn on Wi-Fi and DaynaPORT emulation on your device by following its guide:
 
-## On the Mac
+- [BlueSCSI](https://bluescsi.com/docs/WiFi-DaynaPORT)
+- [ZuluSCSI](https://github.com/ZuluSCSI/ZuluSCSI-firmware/wiki/WiFi-DaynaPORT-Ethernet-emulation-for-Classic-Mac-OS)
 
-The disk also gets netsetup, which sets up the network. In CommandShell, as root:
+Skip the parts about installing Mac OS software (MacTCP or Open Transport). This patch does
+that job in A/UX.
 
-- `netsetup` shows the settings and the address dp0 has now.
-- `netsetup dp0 dhcp` gets dp0's address by DHCP.
-- `netsetup dp0 192.168.1.50 gateway 192.168.1.1 dns 192.168.1.1` sets it by hand.
-- Type `netsetup` and press Command-K for a dialog that does the same.
-- `/usr/etc/ping 192.168.1.1 64 3` checks the connection.
-- `root` has no password: set one with `passwd` before joining a network you share.
+## Changing the network settings in A/UX
 
-Changes take effect at once and at every start. Change dp0 at the Mac itself, not over
-telnet: the connection drops when the address changes. netsetup is also a package for
-pkg, and `pkg upgrade` keeps it up to date if you have pkg (`--pkg`).
+The patch also installs netsetup, which you can use to check or change the network settings.
+A/UX calls the adapter `dp0`. Open CommandShell as root and run:
+
+    netsetup                      show the settings and dp0's current address
+    netsetup dp0 dhcp             get dp0's address by DHCP
+    netsetup dp0 192.168.1.50 gateway 192.168.1.1 dns 192.168.1.1
+                                  set dp0's address by hand
+    /usr/etc/ping 192.168.1.1 64 3
+                                  check that the connection works
+
+If you'd rather use a dialog, type `netsetup` and press Command-K.
+
+Changes take effect right away and stay in place when you restart. Make them at the Mac
+itself and not over telnet, because changing the address drops the connection.
+
+There's no root password on a new disk, so set one with `passwd` before you join a network
+you share with other people.
+
+If you have pkg on the disk (`--pkg`), `pkg upgrade` keeps netsetup up to date.
 
 ## Compatibility
 
@@ -50,20 +61,23 @@ pkg, and `pkg upgrade` keeps it up to date if you have pkg (`--pkg`).
 | **Adapter** | BlueSCSI or ZuluSCSI with Wi-Fi | Other DaynaPORT emulators, a real DaynaPORT |
 | **A/UX disk** | `AUX_3_1_1GB_Use_In_Shoebill.zip` | Other A/UX 3.1 disks |
 
-It has worked with both of A/UX's SCSI drivers: the 605's 53C96 (the Quadras' and
-Centrises' chip) and the LC III's 5380 (the SE/30's and II family's). No AppleTalk over
-Wi-Fi.
+The driver has worked with both of A/UX's SCSI drivers. One is for the 53C96 chip in the
+605 and other Quadras and Centrises, and the other is for the 5380 chip in the LC III, the
+SE/30 and the Mac II family. AppleTalk doesn't work over Wi-Fi.
 
 ## Troubleshooting
 
-Type `/etc/ifconfig dp0` in CommandShell:
+If the network isn't working, type `/etc/ifconfig dp0` in CommandShell.
 
-- **No such interface:** A/UX didn't find the adapter. Check its setup against your
-  device's guide (above).
-- **No address, or names don't resolve:** `netsetup` shows what's wrong. With DHCP, see
-  `/usr/adm/dhcpc.log`; DHCP needs a router that answers, as home routers do.
+**It says there's no such interface.** A/UX didn't find the adapter. Check its setup against
+your device's guide, linked above.
 
-**"Already has the DaynaPORT network driver":** start from the original disk image.
+**There's no address, or names don't resolve.** Run `netsetup` to see what's wrong. If you're
+using DHCP, look in `/usr/adm/dhcpc.log` as well, and make sure that something on your
+network answers DHCP requests. Home routers do.
+
+**`make-disk.sh` says the disk "already has the DaynaPORT network driver".** You gave it a
+disk that's already been patched. Start from the original disk image.
 
 ## For developers
 

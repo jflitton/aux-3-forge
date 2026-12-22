@@ -1,29 +1,39 @@
 # Quadra 605
 
-`--enabler System_Enabler_065_12-sea.bin` · A/UX 3.1 · Quadra 605 with a full 68040;
-LC 475 and Performa 475/476 untested
+This patch gets A/UX 3.1 running on the Quadra 605. A/UX doesn't normally support this Mac,
+because it doesn't have code for its memory and video controller (MEMCjr) or its system
+controller (Cuda).
 
-Runs A/UX 3.1 on the Quadra 605, whose MEMCjr memory and video controller and Cuda system
-controller A/UX doesn't know, and in theory on the LC 475 and Performa 475/476. The LC 575
-family, also MEMCjr Macs, isn't supported yet.
+The patch should also work on the LC 475 and Performa 475/476, but nobody has tried it on a
+real one yet. The Mac's ROM describes them exactly as it does the 605, apart from the model
+and CPU ID numbers, so the patch treats them as a 605. It works in the MAME emulator on a
+Quadra 605 that's set to report a 475's CPU ID. If you try it on a real 475 or 476, please
+open an issue and say how far it got.
 
-**The 475 is untested.** The Mac's ROM describes the 475 exactly as it does the 605 except
-for the model and CPU ID numbers, so the patch treats a 475 as a 605. It has only run in
-MAME, on a Quadra 605 made to report a 475's CPU ID; no real 475 has run it yet. If you try
-one, please open an issue saying how far it got.
+The LC 575 family also uses MEMCjr, but it isn't supported yet.
 
-It adds System Enabler 065 to the disk's Mac OS, teaches the kernel the 605's Cuda
-(keyboard, mouse, clock, power), memory and video, and lets System 7.1 accept the 605 and
-475. Other Macs don't need it.
+## What you need
 
-## You need
+- A full 68040 processor. The 605 and 475 came with a 68LC040 (marked *MC68LC040*), which
+  doesn't have the floating-point unit that A/UX requires.
+- System Enabler 065, version 1.2. The file is usually called
+  `System_Enabler_065_12-sea.bin` and is widely archived online. Leave it as you downloaded
+  it, because `make-disk.sh` unpacks it for you.
+- hfsutils and unar (`brew install hfsutils unar` on macOS).
 
-- **A full 68040.** The 605 and 475 came with a 68LC040 (marked *MC68LC040*), which lacks
-  the floating-point unit A/UX requires.
-- **System Enabler 065** version 1.2, usually `System_Enabler_065_12-sea.bin` (widely
-  archived online), as downloaded. Give it to `make-disk.sh` with `--enabler`, which picks
-  this patch for it. (`--memcjr`, this patch's old option, still works.)
-- hfsutils and unar (on a Mac, `brew install hfsutils unar`).
+## Making the disk
+
+Pass the enabler to `make-disk.sh`, which uses it to choose this patch:
+
+    ./make-disk.sh AUX_3_1_1GB_Use_In_Shoebill.zip HD0_AUX.hda \
+        --enabler System_Enabler_065_12-sea.bin
+
+The [main README](../../README.md#starting-aux) explains how to start A/UX from the new
+disk. The patch's old option, `--memcjr`, still works too.
+
+The patch adds the System Enabler to the disk's copy of System 7.1 and makes System 7.1
+accept the 605 and 475. It also adds support to the A/UX kernel for the 605's memory, video
+and Cuda, which handles the keyboard, mouse, clock and power.
 
 ## Compatibility
 
@@ -36,16 +46,18 @@ It adds System Enabler 065 to the disk's Mac OS, teaches the kernel the 605's Cu
 | **Video memory** | 1 MB | 512 KB, the 605's standard amount | |
 | **A/UX disk** | `AUX_3_1_1GB_Use_In_Shoebill.zip` | Other A/UX 3.1 disks | |
 
-Tested: starts up to the A/UX desktop, with video at every color depth.
+On the Quadra 605 we tested, A/UX starts up to its desktop, and video works at every color
+depth.
 
 ## Troubleshooting
 
-**A/UX Startup won't launch A/UX:** the processor is a 68LC040.
+**A/UX Startup won't launch A/UX.** Your Mac has a 68LC040, and A/UX needs a full 68040.
 
-**"Command is respawning too rapidly" for `catsearchd`:** A/UX found less than 16 MB of
-memory, the minimum its Find File daemon asks for. Disks made with this patch before
-November 2026 found only 8 MB if 32-bit addressing was off in the Memory control panel;
-make a new disk.
+**You see "Command is respawning too rapidly" for `catsearchd`.** `catsearchd` is A/UX's
+Find File service. It needs at least 16 MB of memory, and A/UX found less than that. If your
+Mac has more, check when you made the disk. Disks made with this patch before November 2026
+only found 8 MB when 32-bit addressing was off in the Memory control panel, and making a new
+disk fixes that.
 
 ## For developers
 

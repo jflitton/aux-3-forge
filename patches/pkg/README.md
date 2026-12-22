@@ -1,15 +1,19 @@
 # pkg
 
-`--pkg` · A/UX 3.1 · Any Mac
+This patch installs [pkg](../../pkg/README.md), a package manager for A/UX. You can use it to
+install software from package files or over the network, and to upgrade and remove it later.
+It works on any Mac that runs A/UX 3.1.
 
-[pkg](../../pkg/README.md), a package manager for A/UX: it installs
-software from package files or over the network, and upgrades and removes it cleanly. Its
-README says how to use it. Over the network it needs `--daynaport`, or another network
-card A/UX can use.
+To use it, add `--pkg` when you run `make-disk.sh`. To install software over the network,
+you'll also need `--daynaport` or a network card that A/UX supports.
 
-The patch puts pkg in `/usr/local/bin` and records it as an installed package, so `pkg
-upgrade` upgrades pkg itself. It also adds `/usr/local/bin`, where packages put their
-programs, to root's PATH; A/UX gives it to other users already.
+    ./make-disk.sh AUX_3_1_1GB_Use_In_Shoebill.zip HD0_AUX.hda --pkg --daynaport
+
+The patch puts pkg in `/usr/local/bin` and records it as an installed package, so
+`pkg upgrade` upgrades pkg too. It also adds `/usr/local/bin` to root's PATH, because that's
+where packages put their programs. Other users already have it in theirs.
+
+See [pkg's README](../../pkg/README.md) for how to use it.
 
 ## For developers
 
