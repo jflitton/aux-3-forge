@@ -1,6 +1,6 @@
 format 4
 name vim
-version 6.4-1
+version 6.4-2
 summary Vi IMproved: vi with split windows, folding, highlighting, plugins and its own help
 url https://www.vim.org/
 license Vim
