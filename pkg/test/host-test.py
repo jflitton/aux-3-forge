@@ -10,7 +10,8 @@ behave: /plain/ (as it is), /chunked/ (chunked replies), /redirect/ (a 302 to /p
 index.sig), /damaged/ (packages changed after indexing). /second/ is another server, with
 its own key. REQUESTS has the path of every request since it was last emptied.
 """
-import gzip, hashlib, http.server, io, os, re, shutil, subprocess, sys, tarfile, tempfile
+import gzip, hashlib, http.server, io, os, re, resource, shutil, signal, subprocess, sys
+import tarfile, tempfile
 import threading
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -86,8 +87,11 @@ def build(name, version, files, summary='A test package', extra=(), repo=REPO, f
                 os.path.join(repo, 'packages')).strip()
 
 
-def raw_package(path, members):
-    """A package made by hand, for the bad ones: members are (name, bytes or None)."""
+def raw_package(path, members, notes={}):
+    """A package made by hand, for the bad ones: members are (name, bytes, None for a
+    directory, or a str for a link to it).
+    notes has what goes in a file's header as its link's target, where pkg-build puts its
+    SHA-256; the others have none, as in packages from before pkg 0.8."""
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode='w', format=tarfile.USTAR_FORMAT) as tar:
         for name, data in members:
@@ -95,8 +99,13 @@ def raw_package(path, members):
             if data is None:
                 info.type = tarfile.DIRTYPE
                 tar.addfile(info)
+            elif isinstance(data, str):
+                info.type = tarfile.SYMTYPE
+                info.linkname = data
+                tar.addfile(info)
             else:
                 info.size = len(data)
+                info.linkname = notes.get(name, '')
                 tar.addfile(info, io.BytesIO(data))
     with open(path, 'wb') as f:
         f.write(gzip.compress(buf.getvalue()))
@@ -354,6 +363,135 @@ def main():
     check(open(os.path.join(ROOT, 'usr/local/lib/pkg/installed/hello')).read().startswith(
         'format 1\n'), "a record has its package's format, for older pkgs")
     pkg('remove', 'hello')
+
+    # files' SHA-256s in their headers
+    sums = lambda name: {f[1]: f[6] for f in (l.split('\t') for l in open(os.path.join(
+        ROOT, 'usr/local/lib/pkg/installed', name)).read().split('\n')) if f[0] == 'f'}
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    with tarfile.open(hello10) as tar:
+        members = tar.getmembers()
+        check([m.linkname for m in members if m.isfile()] == [''] + [
+              'sha256:' + sha(tar.extractfile(m).read()) for m in members[1:] if m.isfile()],
+              "pkg-build puts each file's SHA-256 in its header", members)
+    summed = os.path.join(WORK, 'summed.pkg')
+    raw_package(summed, [('+PKG', b'format 1\nname summed\nversion 1\nsummary x\n'),
+                         ('opt/none', b'none'), ('opt/junk', b'junk'), ('opt/short', b'short'),
+                         ('opt/upper', b'upper'), ('opt/given', b'given')],
+                {'opt/junk': 'sha256:' + 'z' * 64, 'opt/short': 'sha256:1234',
+                 'opt/upper': 'sha256:' + sha(b'upper').upper(),
+                 'opt/given': 'sha256:' + sha(b'other')})
+    code, out = pkg('install', summed)
+    got = sums('summed')
+    check(code == 0 and all(got['opt/' + n] == sha(n.encode())
+                            for n in ('none', 'junk', 'short', 'upper')),
+          "a file's SHA-256 is worked out if its header has none, or not a proper one", got)
+    code, out = pkg('verify', 'summed')
+    check(got['opt/given'] == sha(b'other') and code == 1 and
+          out.strip() == 'summed: /opt/given: changed',
+          '...and otherwise is what the header says', out)
+    pkg('remove', 'summed')
+
+    # more files than findentry() searches one by one
+    many = {'opt/many/%s/file%d' % ('abc'[i % 3], i): b'%d\n' % i for i in range(300)}
+    many10 = build('many', '1.0', many)
+    many11 = build('many', '1.1', dict(list(many.items())[100:] + [('opt/many/new', b'new\n')]))
+    code, out = pkg('install', many10)
+    check(code == 0 and sums('many') == {p: sha(d) for p, d in many.items()},
+          'a package of 300 files', out)
+    code, out = pkg('install', many11)
+    check(code == 0 and sorted(sums('many')) == sorted(list(many)[100:] + ['opt/many/new']) and
+          not os.path.exists(os.path.join(ROOT, 'opt/many/a/file0')) and
+          os.path.exists(os.path.join(ROOT, 'opt/many/b/file100')),
+          '...upgraded to one with 100 fewer and 1 more', out)
+    code, out = pkg('verify', 'many')
+    check(code == 0, '...and verified', out)
+    twice = os.path.join(WORK, 'twice-late.pkg')
+    raw_package(twice, [('+PKG', b'format 1\nname late\nversion 1\nsummary x\n')] +
+                [('opt/late/%d' % i, b'') for i in range(40)] + [('opt/late/5', b'')])
+    code, out = pkg('install', twice)
+    check(code == 1 and 'opt/late/5 is in it twice' in out, '...and one with a file twice', out)
+    pkg('remove', 'many')
+
+    # directories made under a temporary name, and files made with their modes
+    share = os.path.join(ROOT, 'usr/share')
+    os.makedirs(share)
+    modes = {'usr/share/m/a': 0o600, 'usr/share/m/b/c': 0o666, 'usr/share/m/b/d': 0o4755,
+             'usr/share/m/e': 0o444, 'usr/share/plain': 0o4711, 'usr/share/open': 0o777}
+    tree = build('modes', '1.0', {p: (b'x', m) for p, m in modes.items()})
+    for mask in (0o022, 0o077):
+        old = os.umask(mask)
+        code, out = pkg('install', tree)
+        os.umask(old)
+        got = {p: os.stat(os.path.join(ROOT, p)).st_mode & 0o7777 for p in modes}
+        check(code == 0 and got == modes and
+              os.stat(os.path.join(share, 'm/b')).st_mode & 0o777 == 0o755,
+              "files get the package's modes, with umask %03o" % mask, (out, got))
+        code, out = pkg('verify', 'modes')
+        check(code == 0 and not temporaries(), '...and are where they should be',
+              (out, temporaries()))
+        pkg('remove', 'modes')
+    check(files_under(share) == [], '...and go again', files_under(share))
+    os.remove(tree)
+
+    head = [('+PKG', b'format 1\nname late\nversion 1\nsummary x\n')]
+    outside = os.path.join(WORK, 'outside')
+    os.mkdir(outside)
+    os.symlink('nowhere', os.path.join(share, 'dangling'))
+    for what, members, expect in (
+            ("a file in a directory's place", [('usr/share/n/f', b'1'), ('usr/share/n/f/g', b'2')],
+             'Not a directory'),
+            ("a file through a link, in a new directory",
+             [('usr/share/n/l', outside), ('usr/share/n/l/g', b'2')], 'Not a directory'),
+            ("a file through a link, in one that's there",
+             [('usr/share/l', outside), ('usr/share/l/g', b'2')], 'Not a directory'),
+            ("a directory in a file's place", [('usr/share/n/f', b'1'), ('usr/share/n/f', None)],
+             'in it twice'),
+            ('a directory where a link goes nowhere', [('usr/share/dangling/f', b'1')],
+             'File exists')):
+        path = os.path.join(WORK, 'late.pkg')
+        raw_package(path, head + [('usr/share/first', b'1')] + members)
+        before = files_under(ROOT)
+        code, out = pkg('install', path)
+        check(code == 1 and expect in out and files_under(ROOT) == before and
+              os.listdir(outside) == [], 'refused, leaving nothing: ' + what,
+              (out, set(files_under(ROOT)) ^ set(before)))
+    os.remove(os.path.join(share, 'dangling'))
+    raw_package(path, head + [('usr/share/first', b'1'), ('usr/share/n/m/f', b'2')])
+    data = bytearray(open(path, 'rb').read())
+    data[-6] ^= 1
+    with open(path + '.bad.pkg', 'wb') as f:
+        f.write(data)
+    before = files_under(ROOT)
+    code, out = pkg('install', path + '.bad.pkg')
+    check(code == 1 and 'damaged' in out and files_under(ROOT) == before,
+          'a damaged package leaves nothing', (out, set(files_under(ROOT)) ^ set(before)))
+
+    # killed partway, by the limit on a file's size: its temporaries are left, but nothing
+    # that's in the way of installing it again
+    raw_package(path, head + [('usr/share/first', b'1'), ('usr/share/n/m/f', b'2'),
+                              ('usr/share/n/m/z', os.urandom(300000))])
+    p = subprocess.run([PKG, '-r', ROOT, '-y', 'install', path], capture_output=True,
+                       preexec_fn=lambda: (signal.signal(signal.SIGXFSZ, signal.SIG_DFL),
+                                           resource.setrlimit(resource.RLIMIT_FSIZE,
+                                                              (100000, 100000))))
+    left = temporaries()
+    check(p.returncode == -signal.SIGXFSZ and left and
+          not os.path.exists(os.path.join(share, 'n')) and
+          not os.path.exists(os.path.join(share, 'first')),
+          'killed partway, pkg has put nothing in place', (p, left))
+    code, out = pkg('install', path)
+    check(code == 0 and os.path.getsize(os.path.join(share, 'n/m/z')) == 300000,
+          '...and the package can be installed', out)
+    pkg('remove', 'late')
+    for f in os.listdir(share):
+        if f.startswith('.pkg-'):
+            f = os.path.join(share, f)
+            shutil.rmtree(f) if os.path.isdir(f) else os.remove(f)
+    check(files_under(share) == [], '...and removed', files_under(share))
+    shutil.rmtree(os.path.join(ROOT, 'usr/share'))
+    os.remove(many10)
+    os.remove(many11)
+
     for name, expect in (('nopkg', "doesn't start with +PKG"),
                          ('dotdot', "isn't allowed"),
                          ('future', 'newer pkg'),

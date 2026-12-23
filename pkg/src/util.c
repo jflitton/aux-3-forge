@@ -203,7 +203,7 @@ splittab(char *line, char **f, int max)
 }
 
 int
-mkdirs(const char *path, mode_t mode, void (*made)(const char *path, void *arg), void *arg)
+mkdirs(const char *path, mode_t mode)
 {
 	char *p = xstrdup(path), *s;
 	struct stat st;
@@ -216,10 +216,7 @@ mkdirs(const char *path, mode_t mode, void (*made)(const char *path, void *arg),
 			continue;
 		*s = 0;
 		if (stat(p, &st) < 0) {
-			if (mkdir(p, mode) < 0)
-				r = -1;
-			else if (made)
-				made(p, arg);
+			r = mkdir(p, mode);
 		} else if (!S_ISDIR(st.st_mode)) {
 			errno = ENOTDIR;
 			r = -1;
@@ -392,7 +389,7 @@ lock(void)
 	int fd, tries;
 
 	lockpath = rootpath(PKGDIR "/lock");
-	if (mkdirs(dir, 0755, NULL, NULL) < 0) {
+	if (mkdirs(dir, 0755) < 0) {
 		warn("can't make %s: %s", dir, strerror(errno));
 		free(dir);
 		return -1;

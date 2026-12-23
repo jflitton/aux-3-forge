@@ -151,6 +151,7 @@ typedef struct {
 #define SOL_SOCKET	0xffff
 #define SO_REUSEADDR	0x0004
 #define SO_KEEPALIVE	0x0008
+#define SO_RCVBUF	0x1002
 #define SO_RCVTIMEO	0x1006
 #define SO_ERROR	0x1007
 #define INADDR_ANY	0

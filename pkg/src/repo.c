@@ -439,7 +439,7 @@ update(const char *server, int allow_unsigned, int allow_older)
 	}
 	readservers(&old);
 	dir = rootpath(PKGDIR "/lists");
-	mkdirs(dir, 0755, NULL, NULL);
+	mkdirs(dir, 0755);
 	for (i = 0; i < c.n; i++) {
 		struct source *s = &c.s[i];
 		struct server *was, now;
@@ -544,7 +544,7 @@ fetch_package(struct avail *a, char **path)
 	long size;
 	int fd, r;
 
-	mkdirs(dir, 0755, NULL, NULL);
+	mkdirs(dir, 0755);
 	*path = xsprintf("%s/%s-%s.pkg", dir, a->m.name, a->m.version);
 	part = xsprintf("%s.part", *path);
 	url = xsprintf("%s%s", a->s->url, a->file);

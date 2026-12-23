@@ -24,7 +24,7 @@ export AUX_DISK AUX_ROM
 
 RT = build/aux/rt/crt0.o build/aux/rt/sys.o build/aux/rt/libc.o
 LIB = sha ed25519 gunzip util tar db install http repo
-AUX_LIB = $(LIB:%=build/aux/src/%.o)
+AUX_LIB = $(LIB:%=build/aux/src/%.o) build/aux/src/sha256-68k.o build/aux/src/gunzip-68k.o
 HOST_LIB = $(LIB:%=build/host/src/%.o)
 AUX_PROGS = build/aux/rt-test build/aux/unit build/aux/httpd build/aux/pkg
 

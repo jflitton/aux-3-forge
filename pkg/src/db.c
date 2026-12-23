@@ -129,12 +129,50 @@ addentry(struct record *r, struct entry *e)
 	r->n++;
 }
 
+static unsigned
+pathhash(const char *s)
+{
+	unsigned h = 0;
+
+	while (*s)
+		h = h * 31 + (unsigned char)*s++;
+	return h;
+}
+
+/*
+ * A package can have hundreds of files, and installing it looks for each among those
+ * before it, so a record with more than a few is searched with a hash table. It's made
+ * when it's first needed, and entries added since are put in it then.
+ */
 struct entry *
 findentry(struct record *r, const char *path)
 {
+	unsigned k;
 	int i;
 
-	for (i = 0; i < r->n; i++)
+	if (r->n < 16) {
+		for (i = 0; i < r->n; i++)
+			if (!strcmp(r->e[i].path, path))
+				return &r->e[i];
+		return NULL;
+	}
+	if (r->nslots < 2 * r->n) {	/* no table yet, or it's more than half full */
+		free(r->slots);
+		for (r->nslots = 64; r->nslots < 4 * r->n; r->nslots *= 2)
+			;
+		r->slots = xmalloc(r->nslots * sizeof(int));
+		for (i = 0; i < r->nslots; i++)
+			r->slots[i] = -1;
+		r->nhashed = 0;
+	}
+	for (; r->nhashed < r->n; r->nhashed++) {
+		k = pathhash(r->e[r->nhashed].path) & (r->nslots - 1);
+		while (r->slots[k] >= 0)
+			k = (k + 1) & (r->nslots - 1);
+		r->slots[k] = r->nhashed;
+	}
+	for (k = pathhash(path) & (r->nslots - 1); (i = r->slots[k]) >= 0;
+	    k = (k + 1) & (r->nslots - 1))
 		if (!strcmp(r->e[i].path, path))
 			return &r->e[i];
 	return NULL;
@@ -242,7 +280,7 @@ writerecord(struct record *r)
 			ADD("d\t%s\n", e->path);
 	}
 #undef ADD
-	ret = mkdirs(dir, 0755, NULL, NULL);
+	ret = mkdirs(dir, 0755);
 	path = recordpath(r->m.name);
 	if (ret == 0)
 		ret = writefile(path, text, len);
@@ -264,6 +302,7 @@ freerecord(struct record *r)
 		free(r->e[i].target);
 	}
 	free(r->e);
+	free(r->slots);
 	free(r->from);
 	free(r->server);
 	freemeta(&r->m);
