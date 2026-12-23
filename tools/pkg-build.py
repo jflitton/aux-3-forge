@@ -12,7 +12,7 @@ in Mac Roman, as A/UX's Finder shows them. Symbolic links stay links; a file wit
 names becomes separate copies. macOS's own clutter (.DS_Store, ._ files) is left out. A Mac file's resource fork goes in as its A/UX AppleDouble file,
 %NAME, which must already be in DIR. The output is the same each time for the same DIR.
 """
-import gzip, io, os, re, stat, sys, tarfile
+import gzip, hashlib, io, os, re, stat, sys, tarfile
 
 NAME = re.compile(r'[a-z0-9][a-z0-9+._-]{0,63}$')
 VERSION = re.compile(r'[A-Za-z0-9+._~-]{1,64}$')
@@ -136,9 +136,12 @@ def build(top, outdir):
                 info.type = tarfile.DIRTYPE
                 tar.addfile(info)
             elif stat.S_ISREG(st.st_mode):
-                info.size = st.st_size
                 with open(full, 'rb') as f:
-                    tar.addfile(info, f)
+                    data = f.read()
+                info.size = len(data)
+                # for the package's record, so pkg needn't work it out (docs/formats.md)
+                info.linkname = 'sha256:' + hashlib.sha256(data).hexdigest()
+                tar.addfile(info, io.BytesIO(data))
             else:
                 die('%s: only files, directories and symbolic links can go in a package'
                     % rel)

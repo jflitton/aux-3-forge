@@ -8,7 +8,7 @@ runs, except `tools/`, which is at the top of the repository.
 
 | Path | What |
 |---|---|
-| `src/` | pkg: `main.c` (commands), `install.c` (install, remove, verify), `repo.c` (servers, the signed lists, downloads), `db.c` (records of what's installed), `http.c`, `tar.c`, `gunzip.c`, `ed25519.c`, `sha.c`, `util.c`; `defaults.h`, the default server and keys |
+| `src/` | pkg: `main.c` (commands), `install.c` (install, remove, verify), `repo.c` (servers, the signed lists, downloads), `db.c` (records of what's installed), `http.c`, `tar.c`, `gunzip.c`, `ed25519.c`, `sha.c`, `util.c`; `sha256-68k.S` and `gunzip-68k.S`, the loops that take the most time, in assembly for A/UX; `defaults.h`, the default server and keys |
 | `rt/` | The runtime pkg runs on under A/UX instead of Apple's libc: `crt0.S`, `sys.S` (syscalls), `libc.c`, `aux.h`, and `aux.ld`, the executable's layout |
 | `tools/` (at the top) | `pkg-build.py`, `pkg-repo.py` and `ed25519.py` for package makers and publishers; `publish.sh` (puts packages on a server kept in S3) and `pkg-publish.py` (adds packages to one, starting from what it has); `pkg-release.sh` (`make release`); `elf2aout.py` (ELF to A/UX COFF) and `aux-run.py` (runs a script in A/UX in QEMU) for the build and tests |
 | `test/` | `unit.c` (with vectors from `gen-unit.py`), `host-test.py` (end to end on this machine), `rt-test.c` (the runtime, in A/UX), `aux-test.sh` (all of it in A/UX, with `httpd.c` and `make-repo.py`) |
@@ -45,6 +45,12 @@ pkg is built twice from the same source. For A/UX: m68k-elf-gcc (68020, no FPU) 
 in it, and the same source always makes the same file. For this machine: its own
 compiler and libc, with UndefinedBehaviorSanitizer (not AddressSanitizer: on macOS 26 a
 program built with it hangs before `main`). `src/sys.h` picks between the two.
+
+Most of the time pkg takes to install a package goes on SHA-256, decompression and
+gzip's CRC, so on A/UX those three loops are in assembly. `sha.c` and `gunzip.c` have the
+same in C, which is what `make test` tests. Only `make test-aux` tests the assembly, so
+run it after changing either. The data in `gen-unit.py` is chosen to run every
+instruction of it: long codes, and matches from every awkward distance.
 
 `make test-aux` boots a clone of the disk (`tools/aux-run.py`): the programs and test files
 go into `/usr/local/bin`, an inittab `once` line runs `test/aux-test.sh` after `/etc/rc`,

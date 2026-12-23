@@ -1,20 +1,36 @@
 /*
  * gzip decompression: RFC 1952's wrapper around RFC 1951's deflate. The structure
- * follows Mark Adler's puff.c (zlib license). Huffman codes are decoded with a table of
- * the next 9 bits, so most symbols take one lookup; longer codes go bit by bit as in
- * puff. Output goes to a 32KB ring, the deflate window, which is handed to the sink each
- * time it fills.
+ * follows Mark Adler's puff.c, and the decoding tables his inflate (zlib license): a
+ * Huffman code is looked up by the next LENROOT or DISTROOT bits, which find the symbol
+ * or, for a longer code, a second table for the bits after them. Output goes to a 32KB
+ * ring, the deflate window, which is handed to the sink each time it fills.
+ *
+ * On A/UX most of the work is done by inflate_fast() and crc32_bytes(), in gunzip-68k.S.
+ * The C here does what they leave, near the ends of the input buffer and the window, and
+ * everything on a machine without them.
  */
 #include "gunzip.h"
 
 #define MAXBITS		15
-#define FASTBITS	9
 #define WSIZE		32768
+#define MAXMATCH	258
 
-struct huffman {
-	short count[MAXBITS + 1];	/* codes of each length */
-	short symbol[288];		/* symbols in code order */
-	unsigned short fast[1 << FASTBITS];	/* length << 12 | symbol, or 0 */
+/* A table's entry: gunzip-68k.S has the same numbers. */
+#define LITERAL		0x80000000UL	/* the value is a literal */
+#define VALUE(e)	((e) >> 16 & 0x7fff)
+#define EXTRA(e)	((e) >> 8 & 15)	/* extra bits to add to the value, or with... */
+#define LINK		0x1000		/* ...bits a second table, at the value, is for */
+#define END		0x2000		/* the block's end code */
+#define BAD		0x4000		/* no code */
+#define LENGTH(e)	((int)((e) & 0xff))	/* the code's own bits */
+
+#define LENROOT		9
+#define DISTROOT	8
+#define TABLEMAX	2048		/* entries, second tables included */
+
+struct table {
+	int root;
+	uint32_t e[TABLEMAX];
 };
 
 struct state {
@@ -26,11 +42,27 @@ struct state {
 	const char *err;
 	unsigned char win[WSIZE];
 	size_t wpos, flushed;
+	int full;		/* the window has been filled, so all of it can be copied from */
 	uint32_t total, crc;
 	gz_sink sink;
 	void *arg;
 	int stop;
 };
+
+#ifdef AUX
+/* gunzip-68k.S, which knows where these are */
+struct fast {
+	const unsigned char *in, *inlim;
+	unsigned char *out, *outlim, *win;
+	uint32_t hold, bits;
+	const uint32_t *len, *dist;
+	int full;
+};
+enum { FAST_MORE, FAST_END, FAST_BADCODE, FAST_BADDIST };
+
+int inflate_fast(struct fast *f);
+uint32_t crc32_bytes(uint32_t crc, const unsigned char *p, size_t n, const uint32_t *table);
+#endif
 
 static int
 getbyte(struct state *s)
@@ -82,112 +114,39 @@ crc32(uint32_t crc, const unsigned char *p, size_t n)
 				c = c & 1 ? 0xedb88320 ^ (c >> 1) : c >> 1;
 			table[i] = c;
 		}
+#ifdef AUX
+	return ~crc32_bytes(~crc, p, n, table);
+#else
 	crc = ~crc;
 	while (n--)
 		crc = table[(crc ^ *p++) & 0xff] ^ (crc >> 8);
 	return ~crc;
+#endif
 }
 
 static void
 flush(struct state *s)
 {
-	if (s->wpos > s->flushed && !s->stop) {
-		s->crc = crc32(s->crc, s->win + s->flushed, s->wpos - s->flushed);
-		s->stop = s->sink(s->arg, s->win + s->flushed, s->wpos - s->flushed);
+	size_t n = s->wpos - s->flushed;
+
+	if (n > 0 && !s->stop) {
+		s->crc = crc32(s->crc, s->win + s->flushed, n);
+		s->total += n;
+		s->stop = s->sink(s->arg, s->win + s->flushed, n);
 	}
 	s->flushed = s->wpos;
+	if (s->wpos == WSIZE) {
+		s->wpos = s->flushed = 0;
+		s->full = 1;
+	}
 }
 
 static void
 out(struct state *s, int c)
 {
 	s->win[s->wpos++] = c;
-	s->total++;
-	if (s->wpos == WSIZE) {
+	if (s->wpos == WSIZE)
 		flush(s);
-		s->wpos = s->flushed = 0;
-	}
-}
-
-/* Builds h from the code lengths of n symbols. -1 if they're more than a code can have
-   (incomplete codes are allowed: a missing code is an error only if it turns up). */
-static int
-construct(struct huffman *h, const short *length, int n)
-{
-	short offs[MAXBITS + 1];
-	int sym, len, left, code, i;
-
-	memset(h->count, 0, sizeof(h->count));
-	memset(h->fast, 0, sizeof(h->fast));
-	for (sym = 0; sym < n; sym++)
-		h->count[length[sym]]++;
-	if (h->count[0] == n)
-		return 0;
-	left = 1;
-	for (len = 1; len <= MAXBITS; len++) {
-		left = 2 * left - h->count[len];
-		if (left < 0)
-			return -1;
-	}
-	offs[1] = 0;
-	for (len = 1; len < MAXBITS; len++)
-		offs[len + 1] = offs[len] + h->count[len];
-	for (sym = 0; sym < n; sym++)
-		if (length[sym])
-			h->symbol[offs[length[sym]]++] = sym;
-
-	/* the fast table: each code of FASTBITS or fewer bits, reversed (deflate sends
-	   codes from their top bit), at every index whose low bits are that code */
-	code = 0;
-	i = 0;
-	for (len = 1; len <= FASTBITS; len++) {
-		int k;
-
-		for (k = 0; k < h->count[len]; k++, code++, i++) {
-			int rev = 0, b, fill;
-
-			for (b = 0; b < len; b++)
-				rev |= ((code >> b) & 1) << (len - 1 - b);
-			for (fill = rev; fill < (1 << FASTBITS); fill += 1 << len)
-				h->fast[fill] = len << 12 | h->symbol[i];
-		}
-		code <<= 1;
-	}
-	return 0;
-}
-
-/* the next symbol, or -1 */
-static int
-decode(struct state *s, const struct huffman *h)
-{
-	int code = 0, first = 0, index = 0, len, e;
-
-	while (s->bitcnt < FASTBITS && s->inpos < s->inlen) {
-		s->bitbuf |= (uint32_t)s->in[s->inpos++] << s->bitcnt;
-		s->bitcnt += 8;
-	}
-	e = h->fast[s->bitbuf & ((1 << FASTBITS) - 1)];
-	if (e && (e >> 12) <= s->bitcnt) {
-		s->bitbuf >>= e >> 12;
-		s->bitcnt -= e >> 12;
-		return e & 0xfff;
-	}
-	for (len = 1; len <= MAXBITS; len++) {
-		int count;
-
-		code |= bits(s, 1);
-		if (s->err)
-			return -1;
-		count = h->count[len];
-		if (code - count < first)
-			return h->symbol[index + (code - first)];
-		index += count;
-		first += count;
-		first <<= 1;
-		code <<= 1;
-	}
-	s->err = "bad Huffman code";
-	return -1;
 }
 
 static const short lbase[29] = {
@@ -206,38 +165,194 @@ static const short dext[30] = {
 	12, 13, 13,
 };
 
+/* What a table is for: the lengths of the codes that follow, literals and lengths, or
+   distances */
+enum { CODELENS, LITLENS, DISTS };
+
+/* sym's entry, but for the length of its code */
+static uint32_t
+symbol(int kind, int sym)
+{
+	if (kind == CODELENS || (kind == LITLENS && sym < 256))
+		return LITERAL | (uint32_t)sym << 16;
+	if (kind == LITLENS)
+		return sym == 256 ? END : sym - 257 >= 29 ? BAD :
+			(uint32_t)lbase[sym - 257] << 16 | lext[sym - 257] << 8;
+	return sym >= 30 ? BAD : (uint32_t)dbase[sym] << 16 | dext[sym] << 8;
+}
+
+/* Builds t from the code lengths of n symbols. -1 if they're more than a code can have
+   (incomplete codes are allowed: a missing code is an error only if it turns up). */
+static int
+construct(struct table *t, int kind, int root, const short *length, int n)
+{
+	short count[MAXBITS + 1], offs[MAXBITS + 1], order[288];
+	int sym, len, left, code = 0, i, used = 1 << root, prefix = -1, sub = 0, subbits = 0;
+
+	t->root = root;
+	for (i = 0; i < used; i++)
+		t->e[i] = BAD | root;
+	memset(count, 0, sizeof(count));
+	for (sym = 0; sym < n; sym++)
+		count[length[sym]]++;
+	if (count[0] == n)
+		return 0;
+	left = 1;
+	for (len = 1; len <= MAXBITS; len++) {
+		left = 2 * left - count[len];
+		if (left < 0)
+			return -1;
+	}
+	offs[1] = 0;
+	for (len = 1; len < MAXBITS; len++)
+		offs[len + 1] = offs[len] + count[len];
+	for (sym = 0; sym < n; sym++)
+		if (length[sym])
+			order[offs[length[sym]]++] = sym;
+
+	/* Codes are given out in this order, each the one before plus 1. Deflate sends them
+	   from their top bit, so in a table's index they're reversed, and each is at every
+	   index whose low bits are the code. count[] is of those still to come. */
+	n -= count[0];
+	len = length[order[0]];
+	for (i = 0; i < n; i++, code++) {
+		uint32_t e = symbol(kind, order[i]);
+		int rev = 0, b, k;
+
+		code <<= length[order[i]] - len;
+		len = length[order[i]];
+		for (b = 0; b < len; b++)
+			rev |= ((code >> b) & 1) << (len - 1 - b);
+		if (len <= root) {
+			for (k = rev; k < (1 << root); k += 1 << len)
+				t->e[k] = e | len;
+		} else {
+			if ((rev & ((1 << root) - 1)) != prefix) {
+				/* a second table, big enough for the codes that start so */
+				prefix = rev & ((1 << root) - 1);
+				subbits = len - root;
+				for (left = 1 << subbits; subbits + root < MAXBITS; left <<= 1) {
+					left -= count[subbits + root];
+					if (left <= 0)
+						break;
+					subbits++;
+				}
+				sub = used;
+				used += 1 << subbits;
+				if (used > TABLEMAX)
+					return -1;
+				for (k = sub; k < used; k++)
+					t->e[k] = BAD | subbits;
+				t->e[prefix] = (uint32_t)sub << 16 | LINK | subbits << 8 | root;
+			}
+			for (k = rev >> root; k < (1 << subbits); k += 1 << (len - root))
+				t->e[sub + k] = e | (len - root);
+		}
+		count[len]--;
+	}
+	return 0;
+}
+
+/* the next code's entry, or 0 and s->err set */
+static uint32_t
+decode(struct state *s, const struct table *t)
+{
+	const uint32_t *tab = t->e;
+	int n = t->root;
+
+	for (;;) {
+		uint32_t e = tab[s->bitbuf & ((1UL << n) - 1)];
+
+		if (LENGTH(e) > s->bitcnt) {
+			int b = getbyte(s);
+
+			if (b < 0)
+				return 0;
+			s->bitbuf |= (uint32_t)b << s->bitcnt;
+			s->bitcnt += 8;
+			continue;
+		}
+		s->bitbuf >>= LENGTH(e);
+		s->bitcnt -= LENGTH(e);
+		if (e & LITERAL)
+			return e;
+		if (e & BAD) {
+			s->err = "bad Huffman code";
+			return 0;
+		}
+		if (!(e & LINK))
+			return e;
+		tab = t->e + VALUE(e);
+		n = EXTRA(e);
+	}
+}
+
+#ifdef AUX
+/* Runs inflate_fast() if there's enough input and room for it: 1 at the block's end, -1
+   on an error, 0 if it's for the C to go on */
+static int
+fast(struct state *s, const struct table *lencode, const struct table *distcode)
+{
+	struct fast f;
+	int r;
+
+	if (s->inlen - s->inpos < 8 || s->wpos > WSIZE - MAXMATCH)
+		return 0;
+	f.in = s->in + s->inpos;
+	f.inlim = s->in + s->inlen - 8;
+	f.win = s->win;
+	f.out = s->win + s->wpos;
+	f.outlim = s->win + WSIZE - MAXMATCH;
+	f.hold = s->bitbuf;
+	f.bits = s->bitcnt;
+	f.len = lencode->e;
+	f.dist = distcode->e;
+	f.full = s->full;
+	r = inflate_fast(&f);
+	s->inpos = f.in - s->in;
+	s->bitbuf = f.hold;
+	s->bitcnt = f.bits;
+	s->wpos = f.out - s->win;
+	if (s->wpos == WSIZE)
+		flush(s);
+	if (r == FAST_BADCODE)
+		s->err = "bad Huffman code";
+	else if (r == FAST_BADDIST)
+		s->err = "distance too far back";
+	return s->err ? -1 : r == FAST_END;
+}
+#endif
+
 /* a block's compressed data, up to its end code */
 static int
-codes(struct state *s, const struct huffman *lencode, const struct huffman *distcode)
+codes(struct state *s, const struct table *lencode, const struct table *distcode)
 {
 	for (;;) {
-		int sym = decode(s, lencode);
+		uint32_t e;
 		unsigned len, dist;
 
-		if (sym < 0)
+#ifdef AUX
+		int r = fast(s, lencode, distcode);
+
+		if (r)
+			return r < 0 ? -1 : 0;
+		if (s->stop)
 			return -1;
-		if (sym < 256) {
-			out(s, sym);
-		} else if (sym == 256) {
+#endif
+		if (!(e = decode(s, lencode)))
+			return -1;
+		if (e & LITERAL) {
+			out(s, VALUE(e));
+		} else if (e & END) {
 			return 0;
 		} else {
-			sym -= 257;
-			if (sym >= 29) {
-				s->err = "bad length code";
+			len = VALUE(e) + bits(s, EXTRA(e));
+			if (!(e = decode(s, distcode)))
 				return -1;
-			}
-			len = lbase[sym] + bits(s, lext[sym]);
-			sym = decode(s, distcode);
-			if (sym < 0)
-				return -1;
-			if (sym >= 30) {
-				s->err = "bad distance code";
-				return -1;
-			}
-			dist = dbase[sym] + bits(s, dext[sym]);
+			dist = VALUE(e) + bits(s, EXTRA(e));
 			if (s->err)
 				return -1;
-			if (dist > s->total) {
+			if (dist > s->wpos && !s->full) {
 				s->err = "distance too far back";
 				return -1;
 			}
@@ -279,7 +394,7 @@ stored(struct state *s)
 static int
 fixed(struct state *s)
 {
-	static struct huffman lencode, distcode;
+	static struct table lencode, distcode;
 	static int built;
 
 	if (!built) {
@@ -294,10 +409,10 @@ fixed(struct state *s)
 			lengths[i] = 7;
 		for (; i < 288; i++)
 			lengths[i] = 8;
-		construct(&lencode, lengths, 288);
+		construct(&lencode, LITLENS, LENROOT, lengths, 288);
 		for (i = 0; i < 30; i++)
 			lengths[i] = 5;
-		construct(&distcode, lengths, 30);
+		construct(&distcode, DISTS, DISTROOT, lengths, 30);
 		built = 1;
 	}
 	return codes(s, &lencode, &distcode);
@@ -309,7 +424,7 @@ dynamic(struct state *s)
 	static const short order[19] = {
 		16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15,
 	};
-	static struct huffman lencode, distcode;
+	static struct table lencode, distcode;
 	short lengths[288 + 32];
 	int nlen, ndist, ncode, index;
 
@@ -326,15 +441,16 @@ dynamic(struct state *s)
 		lengths[order[index]] = bits(s, 3);
 	for (; index < 19; index++)
 		lengths[order[index]] = 0;
-	if (s->err || construct(&lencode, lengths, 19) < 0) {
+	if (s->err || construct(&lencode, CODELENS, 7, lengths, 19) < 0) {
 		if (!s->err)
 			s->err = "bad code lengths";
 		return -1;
 	}
 	for (index = 0; index < nlen + ndist;) {
-		int sym = decode(s, &lencode), len = 0, rep;
+		uint32_t e = decode(s, &lencode);
+		int sym = VALUE(e), len = 0, rep;
 
-		if (sym < 0)
+		if (!e)
 			return -1;
 		if (sym < 16) {
 			lengths[index++] = sym;
@@ -364,8 +480,8 @@ dynamic(struct state *s)
 		s->err = "no end code";
 		return -1;
 	}
-	if (construct(&lencode, lengths, nlen) < 0 ||
-	    construct(&distcode, lengths + nlen, ndist) < 0) {
+	if (construct(&lencode, LITLENS, LENROOT, lengths, nlen) < 0 ||
+	    construct(&distcode, DISTS, DISTROOT, lengths + nlen, ndist) < 0) {
 		s->err = "bad code lengths";
 		return -1;
 	}

@@ -20,14 +20,65 @@ def carray(name, data):
     return '\n'.join(lines)
 
 
-def gzip(data, level, strategy=zlib.Z_DEFAULT_STRATEGY, name=None):
-    z = zlib.compressobj(level, zlib.DEFLATED, -15, 9, strategy)
-    body = z.compress(data) + z.flush()
+def gzip(data, level, strategy=zlib.Z_DEFAULT_STRATEGY, name=None, body=None):
+    if body is None:
+        z = zlib.compressobj(level, zlib.DEFLATED, -15, 9, strategy)
+        body = z.compress(data) + z.flush()
     flags = 8 if name else 0
     head = bytes([0x1f, 0x8b, 8, flags, 0, 0, 0, 0, 0, 3]) + (name + b'\0' if name else b'')
     tail = zlib.crc32(data).to_bytes(4, 'little') + (len(data) & 0xffffffff).to_bytes(4,
                                                                                       'little')
     return head + body + tail
+
+
+LBASE = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99,
+         115, 131, 163, 195, 227, 258]
+LEXT = [0] * 8 + [1] * 4 + [2] * 4 + [3] * 4 + [4] * 4 + [5] * 4 + [0]
+DBASE = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025,
+         1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577]
+DEXT = [0, 0] + [i // 2 for i in range(28)]
+
+
+def deflate(items):
+    """A deflate stream of one block, with the fixed codes, of literals (numbers) and
+    matches (length, distance), and what it expands to. Literal 286 is a code that means
+    nothing. zlib never makes a match from more
+    than 32506 back, and picks its own; this takes any."""
+    bits, data = [1, 1, 0], bytearray()
+
+    def put(value, n):              # numbers go from the bottom bit
+        bits.extend(value >> i & 1 for i in range(n))
+
+    def code(value, n):             # Huffman codes from the top
+        bits.extend(value >> i & 1 for i in reversed(range(n)))
+
+    def symbol(s):
+        if s < 144:
+            code(0x30 + s, 8)
+        elif s < 256:
+            code(0x190 + s - 144, 9)
+        elif s < 280:
+            code(s - 256, 7)
+        else:
+            code(0xc0 + s - 280, 8)
+    for item in items:
+        if isinstance(item, int):
+            symbol(item)
+            data.append(item & 255)
+            continue
+        length, dist = item
+        s = max(i for i in range(29) if LBASE[i] <= length)
+        symbol(257 + s)
+        put(length - LBASE[s], LEXT[s])
+        s = max(i for i in range(30) if DBASE[i] <= dist)
+        code(s, 5)
+        put(dist - DBASE[s], DEXT[s])
+        for _ in range(length):
+            data.append(data[-dist] if dist <= len(data) else 0)
+    symbol(256)
+    bits += [0] * (-len(bits) % 8)
+    return (bytes(sum(b << i for i, b in enumerate(bits[n:n + 8]))
+                  for n in range(0, len(bits), 8)), bytes(data))
 
 
 def main():
@@ -89,13 +140,37 @@ def main():
     damaged = bytearray(gzip(text[:5000], 9))
     damaged[-6] ^= 1
     truncated = gzip(text[:5000], 9)[:-100]
+    # bytes from very common to very rare, for codes longer than the first tables' 9 bits
+    rare = bytes(min(int(rng.expovariate(0.08)), 255) for _ in range(60000))
+    # the same with a few matches, whose lengths' codes are then the longest there are
+    repeats = b''.join(rare[i:i + 3000] + rare[i:i + rng.randrange(20, 250)]
+                       for i in range(0, 60000, 3000))
+    # matches from every distance that's a special case, at places all round the window
+    items = [rng.randrange(256) for _ in range(600)]
+    while len(items) < 6000:
+        items.append((rng.choice((3, 4, 15, 16, 17, 18, 31, 32, 33, 257, 258,
+                                  rng.randrange(3, 259))),
+                      rng.choice((1, 2, 3, 4, 5, 500))))
+        items += [rng.randrange(256) for _ in range(rng.randrange(3))]
+        if len(items) > 1500:       # more than a window so far
+            items.append((rng.randrange(3, 259), rng.choice((
+                32768, 32767, 32766, 32765, 32760, 32500, rng.randrange(1, 32769)))))
+    body, data = deflate(items)
+    assert zlib.decompress(body, -15) == data
+    cases += [(rare, 9, zlib.Z_HUFFMAN_ONLY, None), (rare, 9, zlib.Z_DEFAULT_STRATEGY, None),
+              (repeats, 9, zlib.Z_FILTERED, None)]
     entries = []
-    for i, (data, level, strategy, name) in enumerate(cases):
-        gz = gzip(data, level, strategy, name)
+    gzs = [gzip(*case) for case in cases] + [gzip(data, 0, body=body)]
+    for i, (data, gz) in enumerate(zip([case[0] for case in cases] + [data], gzs)):
         out.append(carray('gz%d' % i, gz))
         entries.append('\t{ gz%d, %d, "%s", 1 },' % (i, len(gz),
                                                      hashlib.sha256(data).hexdigest()))
-    for i, gz in enumerate((bytes(damaged), truncated), len(cases)):
+    # further back than there's anything, early on and just short of a window's worth
+    short, data = deflate([65] * 100 + [(3, 101)] + [66] * 100)
+    long, data2 = deflate([65] * 32000 + [(3, 32001)] + [66] * 100)
+    bad, data3 = deflate([65] * 100 + [286] + [66] * 100)
+    for i, gz in enumerate((bytes(damaged), truncated, gzip(data, 0, body=short),
+                            gzip(data2, 0, body=long), gzip(data3, 0, body=bad)), len(gzs)):
         out.append(carray('gz%d' % i, gz))
         entries.append('\t{ gz%d, %d, "", 0 },' % (i, len(gz)))
     out.append('static const struct { const unsigned char *gz; int len; const char *sha256; '

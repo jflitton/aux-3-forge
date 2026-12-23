@@ -14,6 +14,14 @@
 #define READ_SECS	60
 #define DNS_SECS	4
 
+/*
+ * How much a server may send before it has to wait for us to say it arrived. A/UX's own
+ * figure is 4KB, which a server 50 ms away can't send faster than 80KB a second. A server
+ * that isn't on the local network sends A/UX 512 bytes at a time, so this is 16 packets:
+ * the BlueSCSI's network card keeps at most 20 until A/UX takes them.
+ */
+#define WINDOW		8192
+
 struct sink {
 	int fd;			/* or -1: to buf */
 	sha256_ctx *sha;
@@ -26,7 +34,7 @@ struct sink {
 
 struct conn {
 	int fd;
-	unsigned char buf[4096];
+	unsigned char buf[WINDOW];
 	int pos, len;
 };
 
@@ -255,7 +263,7 @@ dial(const char *host, int port)
 {
 	struct sockaddr_in sin;
 	unsigned long addr;
-	int fd, on = 1, off = 0, err = 0, r;
+	int fd, on = 1, off = 0, err = 0, window = WINDOW, r;
 	socklen_t len = sizeof(err);
 
 	if (resolve(host, &addr) < 0)
@@ -268,6 +276,7 @@ dial(const char *host, int port)
 	sin.sin_family = AF_INET;
 	sin.sin_port = htons(port);
 	sin.sin_addr.s_addr = htonl(addr);
+	setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &window, sizeof(window));
 	ioctl(fd, FIONBIO, &on);
 	r = connect(fd, (struct sockaddr *)&sin, sizeof(sin));
 	if (r < 0 && errno == EINPROGRESS) {

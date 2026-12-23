@@ -8,6 +8,11 @@
  * for them, are removed again. A file in the way is one that exists and doesn't belong to
  * an older version of the same package. There's no --force.
  *
+ * A directory that isn't there yet is made under a temporary name too, and what goes in
+ * it is written there under its own name, so that one rename puts it all in place. For a
+ * package with hundreds of files, that saves the kernel a lot of looking up of names and
+ * writing of directories.
+ *
  * A config file (a "config /path" line in +PKG) is the Mac's owner's to change. One that
  * has been changed is kept: an upgrade puts the package's new one beside it as
  * FILE.pkgnew if the package changed it too, and removing the package leaves it.
@@ -30,6 +35,11 @@ struct pending {
 	int fresh;		/* for PKGNEW: no version before this one had it */
 };
 
+/* A directory being made, with all that's in it, under a temporary name */
+struct newdir {
+	char *path, *tmp;
+};
+
 struct inst {
 	const char *file, *server, *expect;
 	struct record new, old;
@@ -38,16 +48,22 @@ struct inst {
 	size_t metalen;
 	struct entry cur;	/* the member being read */
 	long mtime;
-	char *tmp, *target;
+	char *target;		/* where it goes, */
+	char *tmp;		/* and where it's being written, if it's a file or link */
 	int fd;
 	int cfg, cfgdisk;	/* the file being read is a config file; there's one on the disk */
 	long cfgsize;		/* ...of this size and checksum: -1 if it can't be read */
 	char cfgsum[65];
 	sha256_ctx sha;
+	int summed;		/* the package gave the file's SHA-256: it's in cur */
 	struct pending *pend;
 	int npend, cappend;
 	char **made;		/* directories made, in order */
 	int nmade, capmade;
+	struct newdir *newdirs;	/* those of them that aren't in another */
+	int nnewdirs;
+	char *lastdir;		/* the directory parents() last looked for or made, */
+	int lastnew;		/* and whether it's in one of newdirs */
 	int counter, root_user;
 	char err[600];
 };
@@ -65,13 +81,10 @@ fail(struct inst *s, const char *fmt, ...)
 }
 
 static void
-made(const char *path, void *arg)
+made(struct inst *s, const char *path)
 {
-	struct inst *s = arg;
 	struct entry e;
 
-	if (strlen(path) <= strlen(root))
-		return;		/* root itself */
 	if (s->nmade == s->capmade) {
 		s->capmade = s->capmade ? 2 * s->capmade : 16;
 		s->made = xrealloc(s->made, s->capmade * sizeof(char *));
@@ -83,22 +96,133 @@ made(const char *path, void *arg)
 	addentry(&s->new, &e);
 }
 
-/* make path's parent directories, recording those made */
+/* A new temporary name beside target */
+static char *
+tmpname(struct inst *s, const char *target)
+{
+	char *dir = xstrdup(target), *t;
+
+	*strrchr(dir, '/') = 0;
+	t = xsprintf("%s/.pkg-%d-%d", dir, (int)getpid(), s->counter++);
+	free(dir);
+	return t;
+}
+
+/* Where path is until everything's put in place, if it's in a directory being made, or is
+   one: a new string, or NULL if it isn't */
+static char *
+newplace(struct inst *s, const char *path)
+{
+	int i;
+
+	for (i = 0; i < s->nnewdirs; i++) {
+		struct newdir *d = &s->newdirs[i];
+		size_t n = strlen(d->path);
+
+		if (!strncmp(path, d->path, n) && (path[n] == '/' || !path[n]))
+			return xsprintf("%s%s", d->tmp, path + n);
+	}
+	return NULL;
+}
+
+/* Make the directory path, and those it's in, where they aren't there yet: -1, with errno
+   set, if one can't be made */
+static int
+makedirs(struct inst *s, const char *path)
+{
+	char *p = xstrdup(path), *q, *at;
+	struct entry *was;
+	struct stat st;
+	int r = 0;
+
+	for (q = p + strlen(root) + 1; !r; q++) {
+		int last = !*q;
+
+		if (*q != '/' && !last)
+			continue;
+		*q = 0;
+		at = newplace(s, p);
+		if ((was = findentry(&s->new, p + strlen(root) + 1))) {
+			/* in the package, and perhaps a link, which isn't to be followed */
+			if (was->type != 'd') {
+				errno = ENOTDIR;
+				r = -1;
+			}
+		} else if (!at && stat(p, &st) == 0) {
+			if (!S_ISDIR(st.st_mode)) {
+				errno = ENOTDIR;
+				r = -1;
+			}
+		} else if (!at && lstat(p, &st) == 0) {
+			errno = EEXIST;		/* a link to nothing */
+			r = -1;
+		} else {
+			int top = !at;
+
+			if (top)
+				at = tmpname(s, p);
+			if (mkdir(at, 0755) < 0)
+				r = -1;
+			else {
+				made(s, p);
+				if (top) {
+					s->newdirs = xrealloc(s->newdirs,
+						(s->nnewdirs + 1) * sizeof(*s->newdirs));
+					s->newdirs[s->nnewdirs].path = xstrdup(p);
+					s->newdirs[s->nnewdirs++].tmp = xstrdup(at);
+				}
+			}
+		}
+		free(at);
+		if (last)
+			break;
+		*q = '/';
+	}
+	free(p);
+	return r;
+}
+
+/* Make the directories target is in, setting lastnew. A package's files come a directory
+   at a time, and looking for each directory of a path costs the kernel a search of those
+   above it, so the last one is remembered. */
 static int
 parents(struct inst *s, const char *target)
 {
-	char *dir = xstrdup(target), *slash = strrchr(dir, '/');
-	int r = 0;
+	char *dir = xstrdup(target), *at;
 
-	if (slash && slash > dir) {
-		*slash = 0;
-		if (mkdirs(dir, 0755, made, s) < 0) {
-			fail(s, "can't make %s: %s", dir, strerror(errno));
-			r = -1;
-		}
+	*strrchr(dir, '/') = 0;
+	if (s->lastdir && !strcmp(dir, s->lastdir)) {
+		free(dir);
+		return 0;
 	}
-	free(dir);
-	return r;
+	if (makedirs(s, dir) < 0) {
+		fail(s, "can't make %s: %s", dir, strerror(errno));
+		free(dir);
+		return -1;
+	}
+	free(s->lastdir);
+	s->lastdir = dir;
+	at = newplace(s, dir);
+	s->lastnew = at != NULL;
+	free(at);
+	return 0;
+}
+
+/*
+ * The SHA-256 that tools/pkg-build.py puts in a file's header, where a link's target would
+ * be, as "sha256:" and 64 hex digits: 0 if there is one, with sum set. It's for the
+ * package's record, and saves working it out. That what's written is what was packed is
+ * for the package's own SHA-256 and gzip's CRC to check.
+ */
+static int
+headersum(struct tarentry *e, char sum[65])
+{
+	unsigned char d[32];
+
+	if (strncmp(e->linkname, "sha256:", 7) || unhex(e->linkname + 7, d, 32) < 0)
+		return -1;
+	hex(d, 32, sum);
+	return 0;
 }
 
 /* fail with a description of what's at target, if anything is */
@@ -168,6 +292,7 @@ begin(void *arg, struct tarentry *e)
 {
 	struct inst *s = arg;
 	const char *why;
+	struct entry *was;
 	struct stat st;
 
 	if (!s->got_meta) {
@@ -199,20 +324,27 @@ begin(void *arg, struct tarentry *e)
 	switch (e->type) {
 	case '5':
 		s->cur.type = 'd';
-		if (lstat(s->target, &st) == 0) {
+		if ((was = findentry(&s->new, e->name))) {
+			if (was->type != 'd') {
+				fail(s, "%s is in it twice", e->name);
+				return -1;
+			}
+		} else if (lstat(s->target, &st) == 0) {
 			if (!S_ISDIR(st.st_mode))
 				return in_the_way(s, e->name, s->target);
 			/* there already: ours only if the old version made it */
-			if (s->have_old && findentry(&s->old, e->name) &&
-			    !findentry(&s->new, e->name))
+			if (s->have_old && findentry(&s->old, e->name))
 				addentry(&s->new, &s->cur);
-		} else if (mkdirs(s->target, 0755, made, s) < 0) {
+		} else if (makedirs(s, s->target) < 0) {
 			fail(s, "can't make %s: %s", s->target, strerror(errno));
 			return -1;
 		} else {
-			chmod(s->target, s->cur.mode);
+			char *at = newplace(s, s->target);
+
+			chmod(at, s->cur.mode);
 			if (s->root_user)
-				chown(s->target, s->cur.uid, s->cur.gid);
+				chown(at, s->cur.uid, s->cur.gid);
+			free(at);
 		}
 		return 0;
 	case '0':
@@ -220,11 +352,15 @@ begin(void *arg, struct tarentry *e)
 		s->cur.type = e->type == '0' ? 'f' : 'l';
 		if (parents(s, s->target) < 0)
 			return -1;
-		s->cfg = s->cur.type == 'f' && metahas(&s->new.m, "config", e->name);
+		/* nothing can be in the way in a directory that's being made */
+		s->cfg = !s->lastnew && s->cur.type == 'f' &&
+			metahas(&s->new.m, "config", e->name);
 		s->cfgdisk = 0;
 		/* a config file that's there, and not another package's, is kept or
 		   replaced (config(), below): it isn't in the way */
-		if (s->cfg && lstat(s->target, &st) == 0 && S_ISREG(st.st_mode) &&
+		if (s->lastnew)
+			;
+		else if (s->cfg && lstat(s->target, &st) == 0 && S_ISREG(st.st_mode) &&
 		    !theirs(s, e->name)) {
 			s->cfgdisk = 1;
 			s->cfgsize = st.st_size;
@@ -232,14 +368,7 @@ begin(void *arg, struct tarentry *e)
 				s->cfgsize = -1;
 		} else if (in_the_way(s, e->name, s->target) < 0)
 			return -1;
-		s->tmp = xstrdup(s->target);
-		*strrchr(s->tmp, '/') = 0;
-		{
-			char *t = xsprintf("%s/.pkg-%d-%d", s->tmp, (int)getpid(), s->counter++);
-
-			free(s->tmp);
-			s->tmp = t;
-		}
+		s->tmp = s->lastnew ? newplace(s, s->target) : tmpname(s, s->target);
 		if (s->cur.type == 'l') {
 			if (!e->linkname[0]) {
 				fail(s, "%s is a link to nothing", e->name);
@@ -251,23 +380,26 @@ begin(void *arg, struct tarentry *e)
 				return -1;
 			}
 		} else {
-			s->fd = open(s->tmp, O_WRONLY | O_CREAT | O_EXCL, 0600);
+			s->fd = open(s->tmp, O_WRONLY | O_CREAT | O_EXCL, s->cur.mode & 0777);
 			if (s->fd < 0) {
 				fail(s, "can't make %s: %s", s->tmp, strerror(errno));
 				return -1;
 			}
-			sha256_init(&s->sha);
+			s->summed = headersum(e, s->cur.sha256) == 0;
+			if (!s->summed)
+				sha256_init(&s->sha);
 		}
+		if (s->lastnew)
+			return 0;	/* it's where it should be in there */
 		if (s->npend == s->cappend) {
 			s->cappend = s->cappend ? 2 * s->cappend : 64;
 			s->pend = xrealloc(s->pend, s->cappend * sizeof(*s->pend));
 		}
 		memset(&s->pend[s->npend], 0, sizeof(*s->pend));
-		s->pend[s->npend].tmp = s->tmp;
-		s->pend[s->npend].target = s->target;
+		s->pend[s->npend].tmp = xstrdup(s->tmp);
+		s->pend[s->npend].target = xstrdup(s->target);
 		s->pend[s->npend].cfg = s->cfg;
 		s->npend++;
-		s->tmp = s->target = NULL;
 		return 0;
 	default:
 		fail(s, "%s is a kind of file pkg can't install (type %c)", e->name, e->type);
@@ -285,12 +417,13 @@ data(void *arg, const unsigned char *p, size_t n)
 		s->metalen += n;
 		return 0;
 	}
-	sha256_update(&s->sha, p, n);
+	if (!s->summed)
+		sha256_update(&s->sha, p, n);
 	while (n > 0) {
 		ssize_t w = write(s->fd, p, n);
 
 		if (w <= 0) {
-			fail(s, "can't write %s: %s", s->pend[s->npend - 1].target,
+			fail(s, "can't write %s: %s", s->target,
 				w < 0 ? strerror(errno) : "disk full?");
 			return -1;
 		}
@@ -303,7 +436,6 @@ static int
 end(void *arg)
 {
 	struct inst *s = arg;
-	struct pending *pd;
 	const char *why;
 
 	if (!s->got_meta) {
@@ -329,32 +461,42 @@ end(void *arg)
 		}
 		return 0;
 	}
-	free(s->target);
-	s->target = NULL;
-	if (s->cur.type == 'd')
-		return 0;
-	pd = &s->pend[s->npend - 1];
 	if (s->cur.type == 'f') {
 		unsigned char d[32];
 		struct utimbuf ut;
+		struct stat st;
+		int stated = fstat(s->fd, &st) == 0;
 
 		if (close(s->fd) < 0) {
 			s->fd = -1;
-			fail(s, "can't write %s: %s", pd->target, strerror(errno));
+			fail(s, "can't write %s: %s", s->target, strerror(errno));
 			return -1;
 		}
 		s->fd = -1;
-		sha256_final(&s->sha, d);
-		hex(d, 32, s->cur.sha256);
-		chmod(pd->tmp, s->cur.mode);
-		if (s->root_user)
-			chown(pd->tmp, s->cur.uid, s->cur.gid);
+		if (!s->summed) {
+			sha256_final(&s->sha, d);
+			hex(d, 32, s->cur.sha256);
+		}
+		/* It was made with its mode, and most likely its owner: setting them again
+		   would cost the kernel two more searches for it by name. The owner goes
+		   first, as changing it can clear setuid. */
+		if (s->root_user && (!stated || (int)st.st_uid != s->cur.uid ||
+		    (int)st.st_gid != s->cur.gid)) {
+			chown(s->tmp, s->cur.uid, s->cur.gid);
+			stated = 0;
+		}
+		if (!stated || (st.st_mode & 07777) != s->cur.mode)
+			chmod(s->tmp, s->cur.mode);
 		ut.actime = ut.modtime = s->mtime;
-		utime(pd->tmp, &ut);
+		utime(s->tmp, &ut);
 		if (s->cfgdisk)
-			config(s, pd);
+			config(s, &s->pend[s->npend - 1]);
 	}
-	addentry(&s->new, &s->cur);
+	if (s->cur.type != 'd')
+		addentry(&s->new, &s->cur);
+	free(s->tmp);
+	free(s->target);
+	s->tmp = s->target = NULL;
 	return 0;
 }
 
@@ -375,6 +517,54 @@ rmdirs(char **dirs, int n)
 		rmdir(dirs[i]);
 }
 
+/* Removes the directories being made that aren't in place yet, and what's in them */
+static void
+drop_newdirs(struct inst *s)
+{
+	int i, n = 0;
+
+	for (i = 0; s->nnewdirs && i < s->new.n; i++) {
+		char *path, *at;
+
+		if (s->new.e[i].type == 'd')
+			continue;
+		path = xsprintf("%s/%s", root, s->new.e[i].path);
+		if ((at = newplace(s, path)))
+			unlink(at);
+		free(at);
+		free(path);
+	}
+	for (i = 0; i < s->nmade; i++) {
+		char *at = newplace(s, s->made[i]);
+
+		free(s->made[i]);
+		if (at)
+			s->made[n++] = at;
+	}
+	s->nmade = n;
+	rmdirs(s->made, n);
+}
+
+/* Puts the directories being made in place: 0, or -1 having said why */
+static int
+place_newdirs(struct inst *s)
+{
+	while (s->nnewdirs) {
+		struct newdir *d = &s->newdirs[s->nnewdirs - 1];
+
+		if (rename(d->tmp, d->path) < 0) {
+			warn("can't put %s in place: %s; %s is only partly installed", d->path,
+				strerror(errno), s->new.m.name);
+			drop_newdirs(s);
+			return -1;
+		}
+		free(d->tmp);
+		free(d->path);
+		s->nnewdirs--;
+	}
+	return 0;
+}
+
 static void
 undo(struct inst *s)
 {
@@ -382,9 +572,11 @@ undo(struct inst *s)
 
 	if (s->fd >= 0)
 		close(s->fd);
+	if (s->tmp)
+		unlink(s->tmp);
 	for (i = 0; i < s->npend; i++)
 		unlink(s->pend[i].tmp);
-	rmdirs(s->made, s->nmade);
+	drop_newdirs(s);
 }
 
 /* Removes the file or link that e of m's package installed at p, but keeps a config file
@@ -797,6 +989,7 @@ install_file(const char *file, const char *from, const char *server, const char 
 	struct tar t;
 	const char *gzerr = NULL;
 	int fd, r, i, ok;
+	mode_t mask;
 
 	memset(s, 0, sizeof(*s));
 	s->file = file;
@@ -814,7 +1007,9 @@ install_file(const char *file, const char *from, const char *server, const char 
 		warn("can't open %s: %s", file, strerror(errno));
 		return -1;
 	}
+	mask = umask(0);	/* files are made with their modes */
 	r = gunzip(fd, tar_feed, &t, &gzerr);
+	umask(mask);
 	close(fd);
 	if (r == 0 && tar_finish(&t) < 0)
 		r = -1;
@@ -837,7 +1032,12 @@ install_file(const char *file, const char *from, const char *server, const char 
 			warn("can't install %s: %s", file, s->err);
 	} else {
 		/* everything's read and checked: put it in place */
-		for (i = 0; i < s->npend; i++) {
+		if (place_newdirs(s) < 0) {
+			for (i = 0; i < s->npend; i++)
+				unlink(s->pend[i].tmp);
+			ok = 0;
+		}
+		for (i = 0; ok && i < s->npend; i++) {
 			struct pending *pd = &s->pend[i];
 			char *new = pd->cfg ? xsprintf("%s.pkgnew", pd->target) : NULL;
 			const char *to = pd->how == PKGNEW ? new : pd->target;
@@ -906,6 +1106,12 @@ install_file(const char *file, const char *from, const char *server, const char 
 	for (i = 0; i < s->nmade; i++)
 		free(s->made[i]);
 	free(s->made);
+	for (i = 0; i < s->nnewdirs; i++) {
+		free(s->newdirs[i].path);
+		free(s->newdirs[i].tmp);
+	}
+	free(s->newdirs);
+	free(s->lastdir);
 	free(s->tmp);
 	free(s->target);
 	free(s->meta);

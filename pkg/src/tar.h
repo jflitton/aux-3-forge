@@ -6,7 +6,7 @@
 
 struct tarentry {
 	char name[257];		/* prefix/name (155 + 1 + 100), without a trailing / */
-	char linkname[101];
+	char linkname[101];	/* what a symlink points to; on a file, a note tar ignores */
 	int type;		/* '0' file, '5' directory, '2' symlink, ... */
 	mode_t mode;
 	int uid, gid;

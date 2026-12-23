@@ -5,7 +5,7 @@
 #include "sys.h"
 #include "sha.h"
 
-#define PKG_VERSION	"0.7"
+#define PKG_VERSION	"0.8"
 #define FORMAT		4	/* of packages and records this pkg reads */
 #define INDEX_FORMAT	1	/* of package lists */
 
@@ -32,8 +32,7 @@ char *readfile(const char *path, size_t *len, size_t max);	/* NUL-terminated */
 int writefile(const char *path, const char *data, size_t n);	/* via a temporary */
 char *nextline(char **p);		/* splits a buffer into lines, in place */
 int splittab(char *line, char **f, int max);	/* number of fields */
-int mkdirs(const char *path, mode_t mode, void (*made)(const char *path, void *arg),
-	void *arg);			/* mkdir -p; made() for each one created */
+int mkdirs(const char *path, mode_t mode);	/* mkdir -p */
 int validname(const char *s);
 int validversion(const char *s);
 const char *validpath(const char *s);	/* NULL, or why it isn't */
@@ -69,6 +68,9 @@ struct record {
 	char *server;	/* the server's name; NULL if it came from a file */
 	struct entry *e;
 	int n, cap;
+	int *slots;	/* findentry's hash table: an index into e, or -1 if empty */
+	int nslots;	/* a power of 2, or 0 before there's a table */
+	int nhashed;	/* how many of e are in it */
 	char *buf;	/* the strings point into this */
 };
 int readrecord(const char *name, struct record *r);	/* -1 if not installed */

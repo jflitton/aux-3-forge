@@ -67,7 +67,18 @@ packages with none of these lines are format 1.
 Every other member is the
 package's content: regular files, directories and symbolic links, with their modes,
 owners and modification times. Other member types, and other names starting with `+`,
-make the package invalid. A Mac file's resource fork and Finder information are its
+make the package invalid.
+
+A regular file's header can give the file's SHA-256, as `sha256:` and 64 lowercase hex
+digits in the field for a link's target, which tar ignores for a regular file. pkg 0.8 and
+later copy it into the record of what they installed, where `pkg verify` looks for it.
+Working out the SHA-256 of every file is the slowest part of installing a package, so a
+package that gives them installs much faster. pkg works out a SHA-256 the package doesn't
+give, and earlier versions of pkg work them all out. `pkg-build.py` has put them in since
+pkg 0.8. They say nothing about whether the package is genuine: that's what the SHA-256 of
+the whole package, in the server's list, is for.
+
+A Mac file's resource fork and Finder information are its
 AppleDouble `%NAME` file beside it, an ordinary file to `pkg`.
 
 [`tools/pkg-build.py`](../../tools/pkg-build.py) makes these.
